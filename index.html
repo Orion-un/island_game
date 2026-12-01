@@ -362,7 +362,7 @@
 <script>
 (() => {
   const SAVE_KEY = "pocket_archipelago_v4_goal_offline_balance";
-  const MIN_ZOOM = 0.65;
+  const MIN_ZOOM = 0.85;
   const MAX_ZOOM = 2.6;
   const MAX_OFFLINE_SEC = 8 * 3600;
   const OFFLINE_EFFICIENCY = 0.65;
@@ -612,7 +612,7 @@
       const parsed = JSON.parse(raw);
       const def = createDefaultState();
       const merged = Object.assign(def, parsed, {
-        camera: Object.assign(def.camera, parsed.camera || {}),
+        camera: Object.assign(def.camera, parsed.camera || {}, { scale: Math.max(0.85, (parsed.camera && parsed.camera.scale) || 1) }),
         res: Object.assign(def.res, parsed.res || {}),
         atlas: Object.assign(def.atlas, parsed.atlas || {})
       });
@@ -1527,13 +1527,15 @@
       ctx.fillRect(px + 1, py, 2, 1);
     });
 
-    // Пиксельный шум, точечные блики и горизонтальные штрихи, жёстко привязанные к карте
-    for (let i = 0; i < 240; i++) {
+    // Пиксельный шум, точечные блики и горизонтальные штрихи по всему полю мира и окружению
+    const spanW = WORLD_W + 600;
+    const spanH = WORLD_H + 400;
+    for (let i = 0; i < 420; i++) {
       const h1 = hash2(i, 17);
       const h2 = hash2(i, 73);
-      const bx = Math.round(h1 * (WORLD_W - 40)) + 20;
+      const bx = Math.round(h1 * spanW) - 300;
       const bobY = Math.round(Math.sin(t * 1.6 + i) * 1);
-      const by = Math.round(h2 * (WORLD_H - 40)) + 20 + bobY;
+      const by = Math.round(h2 * spanH) - 200 + bobY;
 
       if (i % 5 === 0) {
         const len = 3 + (i % 5);
@@ -1584,10 +1586,12 @@
     }
 
     if (state.weather === "rain" || state.weather === "storm") {
-      // Кольца ряби от падающих капель на воде
-      for (let sp = 0; sp < 28; sp++) {
-        const sx = Math.round(hash2(sp, 311) * (WORLD_W - 60)) + 30;
-        const sy = Math.round(hash2(sp, 619) * (WORLD_H - 60)) + 30;
+      const rSpanW = WORLD_W + 600;
+      const rSpanH = WORLD_H + 400;
+      // Кольца ряби от падающих капель на воде по всей акватории
+      for (let sp = 0; sp < 52; sp++) {
+        const sx = Math.round(hash2(sp, 311) * rSpanW) - 300;
+        const sy = Math.round(hash2(sp, 619) * rSpanH) - 200;
         const phase = (t * 2.2 + sp * 0.37) % 1;
         const rad = 2 + phase * 6;
         ctx.strokeStyle = `rgba(215, 246, 255, ${(1 - phase) * 0.55})`;
@@ -1596,12 +1600,12 @@
         ctx.ellipse(sx, sy, rad, rad * 0.55, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
-      // Падающие капли дождя
+      // Падающие капли дождя по всей области
       ctx.fillStyle = "rgba(210, 242, 255, 0.62)";
-      const dropCount = state.weather === "storm" ? 130 : 85;
+      const dropCount = state.weather === "storm" ? 190 : 130;
       for (let r = 0; r < dropCount; r++) {
-        const rx = ((r * 173 - Math.floor(t * 150)) % WORLD_W + WORLD_W) % WORLD_W;
-        const ry = ((r * 97 + Math.floor(t * 300)) % WORLD_H);
+        const rx = ((r * 173 - Math.floor(t * 150)) % rSpanW + rSpanW) % rSpanW - 300;
+        const ry = ((r * 97 + Math.floor(t * 300)) % rSpanH) - 200;
         ctx.fillRect(rx, ry, 2, 7);
       }
     }
