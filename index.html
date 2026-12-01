@@ -234,7 +234,7 @@
       <button class="btn active" data-speed="1">1x</button>
       <button class="btn" data-speed="2">2x</button>
       <button class="btn" data-speed="4">4x</button>
-      <button class="btn" id="sound-btn" title="Звуки моря и ветра">🔊 Звук</button>
+      <button class="btn" id="sound-btn" title="Звуки моря и ветра">🔇 Тихо</button>
     </div>
   </div>
 
@@ -337,6 +337,20 @@
   const SAVE_KEY = "pocket_archipelago_v2_zoom";
   const MIN_ZOOM = 0.65;
   const MAX_ZOOM = 2.6;
+
+  const RES_META = {
+    coins:  { icon: "🪙", label: "Монеты" },
+    wood:   { icon: "🪵", label: "Дерево" },
+    stone:  { icon: "🪨", label: "Камень" },
+    pearls: { icon: "🦪", label: "Жемчуг" },
+    gems:   { icon: "💎", label: "Самоцветы" }
+  };
+
+  function formatResList(obj) {
+    return Object.entries(obj)
+      .map(([k, v]) => `${v} ${RES_META[k]?.icon || ""} ${RES_META[k]?.label || k}`)
+      .join(", ");
+  }
 
   const ISLAND_DEFS = [
     {
@@ -519,9 +533,20 @@
       if (!raw) return createDefaultState();
       const parsed = JSON.parse(raw);
       const def = createDefaultState();
-      return Object.assign(def, parsed, {
-        camera: Object.assign(def.camera, parsed.camera || {})
+      const merged = Object.assign(def, parsed, {
+        camera: Object.assign(def.camera, parsed.camera || {}),
+        res: Object.assign(def.res, parsed.res || {}),
+        atlas: Object.assign(def.atlas, parsed.atlas || {})
       });
+      // Безопасное слияние состояния островов
+      Object.keys(def.islands).forEach(id => {
+        if (parsed.islands && parsed.islands[id]) {
+          merged.islands[id] = Object.assign(def.islands[id], parsed.islands[id], {
+            buildings: Object.assign(def.islands[id].buildings, parsed.islands[id].buildings || {})
+          });
+        }
+      });
+      return merged;
     } catch {
       return createDefaultState();
     }
@@ -604,12 +629,15 @@
 
   function hasRelic(id) { return state.relics.includes(id); }
 
+  // Сравниваем с отображаемым целым значением (с защитой от погрешности float)
   function canAfford(cost) {
-    return Object.entries(cost).every(([k, v]) => (state.res[k] || 0) >= v);
+    return Object.entries(cost).every(([k, v]) => Math.floor((state.res[k] || 0) + 1e-6) >= v);
   }
   function spend(cost) {
     if (!canAfford(cost)) return false;
-    Object.entries(cost).forEach(([k, v]) => state.res[k] -= v);
+    Object.entries(cost).forEach(([k, v]) => {
+      state.res[k] = Math.max(0, (state.res[k] || 0) - v);
+    });
     return true;
   }
   function gainRes(reward) {
@@ -625,6 +653,17 @@
 
   function isNight() {
     return state.timeOfDay > 0.72 || state.timeOfDay < 0.14;
+  }
+
+  function getFleetSpeedBonus() {
+    let totalLighthouses = 0;
+    ISLAND_DEFS.forEach(isl => {
+      const st = state.islands[isl.id];
+      if (st && st.unlocked) totalLighthouses += (st.buildings.lighthouse || 0);
+    });
+    const lighthouseBonus = 1 + totalLighthouses * 0.15;
+    const relicSpeed = hasRelic("wind_compass") ? 1.35 : 1.0;
+    return lighthouseBonus * relicSpeed;
   }
 
   function calcRates() {
@@ -744,12 +783,13 @@
       const st = state.islands[isl.id];
       const isSelected = state.selectedIsland === isl.id;
       if (!st.unlocked) {
+        const readyToExplore = canAfford(isl.unlockCost);
         islandsHtml += `
           <g class="island-node" data-island="${isl.id}" style="cursor:pointer;">
             <ellipse cx="${isl.x}" cy="${isl.y}" rx="${isl.rx + 26}" ry="${isl.ry + 20}" fill="#9ab8c7" opacity="0.16" />
-            <ellipse cx="${isl.x}" cy="${isl.y}" rx="${isl.rx}" ry="${isl.ry}" fill="#17384d" stroke="#5d89a1" stroke-dasharray="6 5" stroke-width="2" />
+            <ellipse cx="${isl.x}" cy="${isl.y}" rx="${isl.rx}" ry="${isl.ry}" fill="#17384d" stroke="${isSelected ? '#4ad0c8' : (readyToExplore ? '#f5c25b' : '#5d89a1')}" stroke-dasharray="6 5" stroke-width="${isSelected || readyToExplore ? 2.5 : 2}" />
             <text x="${isl.x}" y="${isl.y - 4}" text-anchor="middle" fill="#a8cbd9" font-size="13" font-weight="700">🌫️ ${isl.name}</text>
-            <text x="${isl.x}" y="${isl.y + 15}" text-anchor="middle" fill="#6894a8" font-size="11">Нажмите для разведки</text>
+            <text x="${isl.x}" y="${isl.y + 15}" text-anchor="middle" fill="${readyToExplore ? '#f5c25b' : '#6894a8'}" font-size="11">${readyToExplore ? '✨ Готово к разведке' : 'Нажмите для разведки'}</text>
           </g>`;
         return;
       }
@@ -883,25 +923,47 @@
 
   function renderTopBar() {
     const rates = calcRates();
-    const items = [
-      { key: "coins", icon: "🪙", label: "Монеты" },
-      { key: "wood", icon: "🪵", label: "Дерево" },
-      { key: "stone", icon: "🪨", label: "Камень" },
-      { key: "pearls", icon: "🦪", label: "Жемчуг" },
-      { key: "gems", icon: "💎", label: "Самоцветы" }
-    ];
-    document.getElementById("res-bar").innerHTML = items.map(it => `
-      <div class="res-pill" title="${it.label}">
-        <span>${it.icon} ${Math.floor(state.res[it.key] || 0)}</span>
-        <span class="rate">+${rates[it.key].toFixed(1)}/с</span>
+    document.getElementById("res-bar").innerHTML = Object.entries(RES_META).map(([key, meta]) => `
+      <div class="res-pill" title="${meta.label}">
+        <span>${meta.icon} ${Math.floor((state.res[key] || 0) + 1e-6)}</span>
+        <span class="rate">+${rates[key].toFixed(1)}/с</span>
       </div>`).join("");
   }
 
   function formatCostHtml(cost) {
-    const icons = { coins: "🪙", wood: "🪵", stone: "🪨", pearls: "🦪", gems: "💎" };
     return `<div class="cost-row">` + Object.entries(cost).map(([k, v]) => {
-      const ok = (state.res[k] || 0) >= v;
-      return `<span class="cost-tag ${ok ? "ok" : "no"}">${icons[k] || ""} ${v}</span>`;
+      const ok = Math.floor((state.res[k] || 0) + 1e-6) >= v;
+      return `<span class="cost-tag ${ok ? "ok" : "no"}">${RES_META[k]?.icon || ""} ${v}</span>`;
+    }).join("") + `</div>`;
+  }
+
+  // Точечное обновление доступности кнопок и тегов стоимости в открытой панели без сброса скролла
+  function refreshPanelAffordability() {
+    if (!state.panelOpen) return;
+    const bodyEl = document.getElementById("panel-body");
+    if (!bodyEl) return;
+
+    bodyEl.querySelectorAll("[data-cost]").forEach(el => {
+      try {
+        const cost = JSON.parse(el.dataset.cost);
+        const extraDisabled = el.dataset.extraDisabled === "1";
+        el.disabled = extraDisabled || !canAfford(cost);
+      } catch {}
+    });
+
+    bodyEl.querySelectorAll("[data-cost-key]").forEach(tag => {
+      const k = tag.dataset.costKey;
+      const v = Number(tag.dataset.costVal);
+      const ok = Math.floor((state.res[k] || 0) + 1e-6) >= v;
+      tag.classList.toggle("ok", ok);
+      tag.classList.toggle("no", !ok);
+    });
+  }
+
+  function formatCostInteractiveHtml(cost) {
+    return `<div class="cost-row">` + Object.entries(cost).map(([k, v]) => {
+      const ok = Math.floor((state.res[k] || 0) + 1e-6) >= v;
+      return `<span class="cost-tag ${ok ? "ok" : "no"}" data-cost-key="${k}" data-cost-val="${v}">${RES_META[k]?.icon || ""} ${v}</span>`;
     }).join("") + `</div>`;
   }
 
@@ -919,29 +981,47 @@
       titleEl.textContent = `🏝️ ${isl.name}`;
 
       if (!st.unlocked) {
+        const idleShip = state.ships.find(s => !s.to);
+        const hasAnyShip = state.ships.length > 0;
+        const canSend = canAfford(isl.unlockCost) && Boolean(idleShip);
+        const statusHint = !hasAnyShip
+          ? "У вас нет кораблей для экспедиции."
+          : !idleShip
+            ? "Все корабли сейчас в рейсе. Дождитесь возвращения одного из судов."
+            : `В разведку отправится: <b>${SHIP_CLASSES[idleShip.type].icon} ${idleShip.name}</b>`;
+
         bodyEl.innerHTML = `
           <div class="card">
             <h3>Неизведанный остров</h3>
             <p>${isl.desc}</p>
-            <p>Отправьте экспедицию первооткрывателей, чтобы рассеять туман и основать поселение.</p>
-            ${formatCostHtml(isl.unlockCost)}
-            <button class="btn gold" id="unlock-island-btn" ${canAfford(isl.unlockCost) ? "" : "disabled"}>🧭 Открыть остров</button>
+            <p>${statusHint}</p>
+            ${formatCostInteractiveHtml(isl.unlockCost)}
+            <button class="btn gold" id="unlock-island-btn" data-cost='${JSON.stringify(isl.unlockCost)}' data-extra-disabled="${idleShip ? "0" : "1"}" ${canSend ? "" : "disabled"}>🧭 Отправить разведку</button>
           </div>`;
         document.getElementById("unlock-island-btn")?.addEventListener("click", () => {
+          const shipToSend = state.ships.find(s => !s.to);
+          if (!shipToSend) {
+            toast("Все корабли сейчас в море — дождитесь прибытия!", "#ff7a6b");
+            return;
+          }
           if (!spend(isl.unlockCost)) return;
-          st.unlocked = true;
-          if (!state.atlas.islands.includes(isl.id)) state.atlas.islands.push(isl.id);
-          playTone(580, 0.25, "triangle", 0.06);
-          toast(`Открыт новый остров: ${isl.name}!`, "#6ee7a8");
-          saveState(); renderAll();
+          shipToSend.to = isl.id;
+          shipToSend.isRecon = true;
+          shipToSend.progress = 0;
+          state.selectedShipId = shipToSend.id;
+          playTone(520, 0.22, "triangle", 0.06);
+          toast(`🧭 ${shipToSend.name} отправился на разведку «${isl.name}»!`, "#4ad0c8");
+          saveState();
+          renderAll();
         });
         return;
       }
 
       const relic = RELIC_DEFS.find(r => r.id === isl.relicId);
+      const specMeta = RES_META[isl.specialty];
       let html = `
         <div class="card">
-          <h3>Обзор острова <span style="font-size:11px;color:#4ad0c8;">Специализация: ${isl.specialty}</span></h3>
+          <h3>Обзор острова <span style="font-size:11px;color:#4ad0c8;">${specMeta.icon} ${specMeta.label}</span></h3>
           <p>${isl.desc}</p>
         </div>
         <div class="card">
@@ -949,8 +1029,8 @@
           <p>${st.ruinExcavated
             ? `Раскопки завершены! Обнаружена реликвия: <b>${relic.icon} ${relic.name}</b>.`
             : `Древние руины скрывают артефакт (${relic.icon} ${relic.name}). Соберите экспедицию для раскопок.`}</p>
-          ${st.ruinExcavated ? "" : `${formatCostHtml(isl.ruinCost)}
-            <button class="btn gold" id="excavate-btn" ${canAfford(isl.ruinCost) ? "" : "disabled"}>⛏️ Провести раскопки</button>`}
+          ${st.ruinExcavated ? "" : `${formatCostInteractiveHtml(isl.ruinCost)}
+            <button class="btn gold" id="excavate-btn" data-cost='${JSON.stringify(isl.ruinCost)}' ${canAfford(isl.ruinCost) ? "" : "disabled"}>⛏️ Провести раскопки</button>`}
         </div>`;
 
       BUILDING_DEFS.forEach(bDef => {
@@ -960,8 +1040,8 @@
           <div class="card">
             <h3>${bDef.icon} ${bDef.name} <span>Ур. ${lvl}</span></h3>
             <p>${bDef.desc}</p>
-            ${formatCostHtml(cost)}
-            <button class="btn build-btn" data-b="${bDef.id}" ${canAfford(cost) ? "" : "disabled"}>Построить / Улучшить</button>
+            ${formatCostInteractiveHtml(cost)}
+            <button class="btn build-btn" data-b="${bDef.id}" data-cost='${JSON.stringify(cost)}' ${canAfford(cost) ? "" : "disabled"}>Построить / Улучшить</button>
           </div>`;
       });
 
@@ -992,20 +1072,33 @@
       titleEl.textContent = "⛵ Верфь и кастомизация флота";
       const activeShip = state.ships.find(s => s.id === state.selectedShipId) || state.ships[0];
       const unlockedIslands = ISLAND_DEFS.filter(i => state.islands[i.id].unlocked);
+      const lockedIslands = ISLAND_DEFS.filter(i => !state.islands[i.id].unlocked);
 
       let html = `
         <div class="card">
           <h3>Активный корабль: ${activeShip.name} (${SHIP_CLASSES[activeShip.type].name})</h3>
-          <p>${activeShip.to ? `В пути к: ${ISLAND_DEFS.find(i => i.id === activeShip.to)?.name} (${Math.round(activeShip.progress * 100)}%)` : `Стоит у острова: ${ISLAND_DEFS.find(i => i.id === activeShip.from)?.name}`}</p>
+          <p>${activeShip.to
+            ? `${activeShip.isRecon ? "В разведке к" : "В пути к"}: ${ISLAND_DEFS.find(i => i.id === activeShip.to)?.name} (${Math.round(activeShip.progress * 100)}%)`
+            : `Стоит у острова: ${ISLAND_DEFS.find(i => i.id === activeShip.from)?.name}`}</p>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
             ${state.ships.map(s => `<button class="btn ${s.id === activeShip.id ? "active" : ""}" data-select-ship="${s.id}">${SHIP_CLASSES[s.type].icon} ${s.name}</button>`).join("")}
           </div>
-          <p><b>Отправить в рейс за грузом:</b></p>
+          <p><b>Отправить в торговый рейс:</b></p>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
             ${unlockedIslands.filter(i => i.id !== activeShip.from && !activeShip.to).map(i => `
               <button class="btn sail-to-btn" data-dest="${i.id}">🧭 ${i.name}</button>
-            `).join("") || `<span style="font-size:11px;color:#93b7c8;">Откройте больше островов или дождитесь прибытия судна</span>`}
+            `).join("") || `<span style="font-size:11px;color:#93b7c8;">${activeShip.to ? "Корабль уже в плавании" : "Откройте больше островов для торговли"}</span>`}
           </div>
+          ${lockedIslands.length ? `
+          <p><b>Разведка новых островов:</b></p>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;">
+            ${lockedIslands.map(i => `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:rgba(8,25,38,0.6);padding:6px 8px;border-radius:8px;">
+                <span style="font-size:11px;">🌫️ ${i.name} (${formatResList(i.unlockCost)})</span>
+                <button class="btn gold recon-ship-btn" data-recon="${i.id}" data-cost='${JSON.stringify(i.unlockCost)}' data-extra-disabled="${activeShip.to ? "1" : "0"}" ${!activeShip.to && canAfford(i.unlockCost) ? "" : "disabled"}>Разведать</button>
+              </div>
+            `).join("")}
+          </div>` : ""}
           <p><b>Цвет парусов:</b></p>
           <div class="swatch-row">
             ${SAIL_COLORS.map(c => `<div class="swatch ${activeShip.sailColor === c.id ? "active" : ""}" data-sail="${c.id}" style="background:${c.color}" title="${c.name}"></div>`).join("")}
@@ -1017,13 +1110,14 @@
         </div>`;
 
       Object.values(SHIP_CLASSES).forEach(sc => {
+        const atLimit = state.ships.length >= 5;
         html += `
           <div class="card">
             <h3>${sc.icon} ${sc.name} <span style="font-size:11px;color:#4ad0c8;">Трюм x${sc.cargoMult}</span></h3>
             <p>${sc.desc}</p>
-            ${formatCostHtml(sc.cost)}
-            <button class="btn gold buy-ship-btn" data-stype="${sc.id}" ${canAfford(sc.cost) && state.ships.length < 5 ? "" : "disabled"}>
-              ${state.ships.length >= 5 ? "Достигнут лимит флота (5)" : "Спустить на воду"}
+            ${formatCostInteractiveHtml(sc.cost)}
+            <button class="btn gold buy-ship-btn" data-stype="${sc.id}" data-cost='${JSON.stringify(sc.cost)}' data-extra-disabled="${atLimit ? "1" : "0"}" ${canAfford(sc.cost) && !atLimit ? "" : "disabled"}>
+              ${atLimit ? "Достигнут лимит флота (5)" : "Спустить на воду"}
             </button>
           </div>`;
       });
@@ -1037,9 +1131,22 @@
       bodyEl.querySelectorAll(".sail-to-btn").forEach(b => b.addEventListener("click", () => {
         if (activeShip.to) return;
         activeShip.to = b.dataset.dest;
+        activeShip.isRecon = false;
         activeShip.progress = 0;
         playTone(420, 0.2, "sine", 0.05);
         toast(`${activeShip.name} поднял паруса!`);
+        saveState(); renderAll();
+      }));
+      bodyEl.querySelectorAll(".recon-ship-btn").forEach(b => b.addEventListener("click", () => {
+        if (activeShip.to) return;
+        const isl = ISLAND_DEFS.find(x => x.id === b.dataset.recon);
+        if (!isl || state.islands[isl.id].unlocked) return;
+        if (!spend(isl.unlockCost)) return;
+        activeShip.to = isl.id;
+        activeShip.isRecon = true;
+        activeShip.progress = 0;
+        playTone(520, 0.22, "triangle", 0.06);
+        toast(`🧭 ${activeShip.name} отправился на разведку «${isl.name}»!`, "#4ad0c8");
         saveState(); renderAll();
       }));
       bodyEl.querySelectorAll("[data-sail]").forEach(s => s.addEventListener("click", () => {
@@ -1052,13 +1159,13 @@
       }));
       bodyEl.querySelectorAll(".buy-ship-btn").forEach(b => b.addEventListener("click", () => {
         const sc = SHIP_CLASSES[b.dataset.stype];
-        if (!spend(sc.cost)) return;
+        if (state.ships.length >= 5 || !spend(sc.cost)) return;
         const names = ["Аврора", "Альбатрос", "Посейдон", "Корсар", "Мираж"];
         const newShip = {
           id: "ship_" + Date.now(),
           name: names[state.ships.length % names.length],
           type: sc.id, sailColor: "teal", emblem: "anchor",
-          from: "home", to: null, progress: 0, x: 310, y: 450
+          from: "home", to: null, isRecon: false, progress: 0, x: 310, y: 450
         };
         state.ships.push(newShip);
         state.selectedShipId = newShip.id;
@@ -1123,9 +1230,9 @@
           <div class="card">
             <h3>${c.title} <span>${c.done ? "✅ Выполнен" : "Активен"}</span></h3>
             <p>Требуется доставить:</p>
-            ${formatCostHtml(c.req)}
-            <p>Награда: ${Object.entries(scaledReward).map(([k, v]) => `${v} ${k}`).join(", ")}</p>
-            ${c.done ? "" : `<button class="btn gold contract-btn" data-cid="${c.id}" ${canAfford(c.req) ? "" : "disabled"}>Сдать контракт</button>`}
+            ${formatCostInteractiveHtml(c.req)}
+            <p>Награда: ${formatResList(scaledReward)}</p>
+            ${c.done ? "" : `<button class="btn gold contract-btn" data-cid="${c.id}" data-cost='${JSON.stringify(c.req)}' ${canAfford(c.req) ? "" : "disabled"}>Сдать контракт</button>`}
           </div>`;
       }).join("");
 
@@ -1194,7 +1301,7 @@
       title.textContent = "⛵ Бродячий торговец на плоту";
       desc.textContent = "Старый мореход предлагает обменять излишки древесины на редкие самоцветы.";
       actions.innerHTML = `
-        <button class="btn gold" id="ev-opt-1" ${state.res.wood >= 30 ? "" : "disabled"}>Обменять 30 🪵 на 4 💎</button>
+        <button class="btn gold" id="ev-opt-1" ${canAfford({ wood: 30 }) ? "" : "disabled"}>Обменять 30 🪵 на 4 💎</button>
         <button class="btn" id="ev-opt-2">Пожелать попутного ветра (+25 🪙)</button>`;
       document.getElementById("ev-opt-1").onclick = () => {
         if (spend({ wood: 30 })) gainRes({ gems: 4 });
@@ -1368,9 +1475,11 @@
     });
   });
 
-  document.getElementById("sound-btn").addEventListener("click", (e) => {
+  const soundBtn = document.getElementById("sound-btn");
+  soundBtn.textContent = state.sound ? "🔊 Звук" : "🔇 Тихо";
+  soundBtn.addEventListener("click", () => {
     state.sound = !state.sound;
-    e.target.textContent = state.sound ? "🔊 Звук" : "🔇 Тихо";
+    soundBtn.textContent = state.sound ? "🔊 Звук" : "🔇 Тихо";
     if (state.sound) playTone(520, 0.15);
     saveState();
   });
@@ -1428,18 +1537,18 @@
     }
 
     const wObj = WEATHER_TYPES.find(w => w.id === state.weather) || WEATHER_TYPES[0];
-    const relicSpeed = hasRelic("wind_compass") ? 1.35 : 1.0;
+    const fleetSpeedBonus = getFleetSpeedBonus();
 
     state.ships.forEach(ship => {
       if (!ship.to) return;
       const a = ISLAND_DEFS.find(i => i.id === ship.from);
       const b = ISLAND_DEFS.find(i => i.id === ship.to);
-      if (!a || !b) { ship.to = null; return; }
+      if (!a || !b) { ship.to = null; ship.isRecon = false; return; }
 
       const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1;
       const sc = SHIP_CLASSES[ship.type];
       const weatherMult = hasRelic("current_atlas") ? 1.0 : Math.max(wObj.speedMult, sc.stormResist);
-      const pxPerSec = sc.speed * relicSpeed * weatherMult;
+      const pxPerSec = sc.speed * fleetSpeedBonus * weatherMult;
 
       ship.progress += (pxPerSec * dt) / dist;
       if (ship.progress >= 1) {
@@ -1448,12 +1557,24 @@
         ship.to = null;
         ship.x = b.x;
         ship.y = b.y;
-        const rewardCoins = Math.round((28 + Math.random() * 20) * sc.cargoMult);
-        const rewardSpec = Math.round((12 + Math.random() * 10) * sc.cargoMult);
-        gainRes({ coins: rewardCoins, [b.specialty]: rewardSpec });
-        playTone(540, 0.2, "triangle", 0.05);
-        toast(`⛵ ${ship.name} прибыл в «${b.name}»: +${rewardCoins} 🪙, +${rewardSpec} ${b.specialty}!`);
-        if (state.activeTab === "shipyard") renderSidePanel();
+
+        if (ship.isRecon && !state.islands[b.id].unlocked) {
+          ship.isRecon = false;
+          state.islands[b.id].unlocked = true;
+          if (!state.atlas.islands.includes(b.id)) state.atlas.islands.push(b.id);
+          playTone(640, 0.28, "triangle", 0.06);
+          toast(`🏝️ ${ship.name} разведал и открыл «${b.name}»!`, "#6ee7a8");
+          renderSidePanel();
+        } else {
+          ship.isRecon = false;
+          const rewardCoins = Math.round((28 + Math.random() * 20) * sc.cargoMult);
+          const rewardSpec = Math.round((12 + Math.random() * 10) * sc.cargoMult);
+          const specMeta = RES_META[b.specialty];
+          gainRes({ coins: rewardCoins, [b.specialty]: rewardSpec });
+          playTone(540, 0.2, "triangle", 0.05);
+          toast(`⛵ ${ship.name} прибыл в «${b.name}»: +${rewardCoins} 🪙, +${rewardSpec} ${specMeta.icon} ${specMeta.label}!`);
+          if (state.activeTab === "shipyard") renderSidePanel();
+        }
       } else {
         ship.x = a.x + (b.x - a.x) * ship.progress;
         ship.y = a.y + (b.y - a.y) * ship.progress;
@@ -1470,6 +1591,7 @@
     updateEnvironmentVisuals();
     renderFauna(totalTime);
     renderMap();
+    refreshPanelAffordability();
 
     saveTimer += rawDt;
     if (saveTimer >= 5) {
