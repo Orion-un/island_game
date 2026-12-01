@@ -30,6 +30,41 @@
     position: relative; width: 100vw; height: 100vh;
     display: flex; flex-direction: column;
   }
+    #labels-overlay {
+    position: absolute; inset: 0; z-index: 6;
+    pointer-events: none; overflow: hidden;
+  }
+  .island-label-html {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: #f5e1b8;
+    border: 2px solid #3d1d07;
+    box-shadow: inset 0 1px 0 #fffaf0, 0 2px 4px rgba(24, 10, 2, 0.35);
+    color: #3b1e0a;
+    font-family: "Trebuchet MS", "Segoe UI", Tahoma, sans-serif;
+    font-weight: 700;
+    font-size: 12px;
+    line-height: 1.2;
+    white-space: nowrap;
+    text-align: center;
+  }
+  .island-label-html.selected {
+    background: #fff3d6;
+    border-color: #5c2d06;
+    box-shadow: inset 0 1px 0 #ffffff, 0 0 0 2px rgba(255, 209, 102, 0.65), 0 3px 6px rgba(24, 10, 2, 0.4);
+  }
+  .island-label-html .sub-status {
+    display: block;
+    font-size: 10px;
+    color: #6e4423;
+    margin-top: 1px;
+  }
+  .island-label-html.selected .sub-status {
+    color: #b85d19;
+  }
+
   #sea-canvas {
     position: absolute; inset: 0; width: 100%; height: 100%;
     display: block; cursor: grab; touch-action: none;
@@ -261,6 +296,7 @@
 
   <!-- Пиксель-арт холст в стиле Stardew Valley -->
   <canvas id="sea-canvas"></canvas>
+  <div id="labels-overlay"></div>
 
   <!-- Боковая панель контекста -->
   <div class="side-panel" id="side-panel">
@@ -718,7 +754,6 @@
         pxEllipse(ox, oy, 26 + (i % 3) * 6, 15 + (i % 2) * 4, "rgba(218, 240, 247, 0.28)");
       }
 
-      drawIslandSign(x, y - 4, `🌫️ ${isl.name}`, ready ? "✨ Готово к разведке" : "Нажмите для разведки", isSelected || ready);
       return;
     }
 
@@ -785,9 +820,7 @@
     // 5. Отрисовка достопримечательностей и построек с сортировкой по глубине Y
     drawIslandStructures(isl, st, t);
 
-    // 6. Деревянная табличка с названием острова внизу
-    const specIcon = RES_META[isl.specialty]?.icon || "";
-    drawIslandSign(x, y + ry + 16, `${specIcon} ${isl.name}`, null, isSelected);
+    // 6. Подписи островов рендерятся чётким HTML-слоем поверх холста при любом зуме
   }
 
   function drawIslandSign(cx, cy, line1, line2, highlighted) {
@@ -1221,6 +1254,57 @@
       pxRect(wx - 17, wy - 3, 5, 6, "#2b6cb0");
       pxRect(wx + 6, wy - 9, 2, 5, "#e0fbfc");
     }
+  }
+
+  const labelsOverlay = document.getElementById("labels-overlay");
+  const labelEls = {};
+  ISLAND_DEFS.forEach(isl => {
+    const el = document.createElement("div");
+    el.className = "island-label-html";
+    labelsOverlay.appendChild(el);
+    labelEls[isl.id] = el;
+  });
+
+  function worldToScreenCss(wx, wy) {
+    const { baseScale, offsetX, offsetY } = getBaseFitTransform();
+    const vx = (offsetX + (wx * state.camera.scale + state.camera.tx) * baseScale);
+    const vy = (offsetY + (wy * state.camera.scale + state.camera.ty) * baseScale);
+    return {
+      x: vx * PIXEL_SCALE,
+      y: vy * PIXEL_SCALE
+    };
+  }
+
+  function syncIslandLabels() {
+    if (!labelsOverlay) return;
+    ISLAND_DEFS.forEach(isl => {
+      const el = labelEls[isl.id];
+      const st = state.islands[isl.id];
+      const isSelected = state.selectedIsland === isl.id;
+      let wx = isl.x;
+      let wy = isl.y + isl.ry + 16;
+      let mainText = `${RES_META[isl.specialty]?.icon || ""} ${isl.name}`;
+      let subText = "";
+
+      if (!st.unlocked) {
+        const ready = canAfford(isl.unlockCost);
+        wy = isl.y - 4;
+        mainText = `🌫️ ${isl.name}`;
+        subText = ready ? "✨ Готово к разведке" : "Нажмите для разведки";
+      }
+
+      const pos = worldToScreenCss(wx, wy);
+      el.style.left = `${pos.x.toFixed(1)}px`;
+      el.style.top = `${pos.y.toFixed(1)}px`;
+      el.classList.toggle("selected", isSelected || (!st.unlocked && canAfford(isl.unlockCost)));
+      const nextHtml = subText
+        ? `${mainText}<span class="sub-status">${subText}</span>`
+        : mainText;
+      if (el.dataset.html !== nextHtml) {
+        el.dataset.html = nextHtml;
+        el.innerHTML = nextHtml;
+      }
+    });
   }
 
   function renderPixelScene(t) {
@@ -1927,6 +2011,7 @@
   }
 
   function renderAll() {
+    syncIslandLabels();
     renderTopBar();
     updateEnvironmentVisuals();
     applyCamera();
@@ -2215,6 +2300,7 @@
     renderTopBar();
     updateEnvironmentVisuals();
     renderPixelScene(totalTime);
+    syncIslandLabels();
     refreshPanelAffordability();
 
     saveTimer += rawDt;
