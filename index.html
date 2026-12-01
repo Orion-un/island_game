@@ -1438,24 +1438,27 @@
     const h = canvas.height;
     const tod = state.timeOfDay;
 
-    // 1. Живая многослойная вода как в Stardew Valley (глубокая синева, бирюзовые отмели и блики)
-    let waterBase = "#1c7fa1";
-    let waterDeep = "#146382";
-    let waterCaustic = "rgba(122, 240, 232, 0.22)";
-    let waveHighlight = "#85f2f5";
-    let waveShadow = "#145d7a";
+    // 1. Вода в стиле Stardew Valley (яркая бирюза, ступенчатая тёмная яма, подводные брёвна и блики)
+    let waterBase = "#1498bf";
+    let waterShallow = "#22b2d6";
+    let waterDeep = "#0e5e7d";
+    let waterDeepEdge = "#094259";
+    let waveHighlight = "#9ef5ff";
+    let waveShadow = "#0d7496";
     if (tod >= 0.58 && tod <= 0.72) {
-      waterBase = "#346485";
-      waterDeep = "#224663";
-      waterCaustic = "rgba(247, 178, 103, 0.18)";
-      waveHighlight = "#ffd18c";
-      waveShadow = "#1d3c54";
+      waterBase = "#2e6c8e";
+      waterShallow = "#4389ab";
+      waterDeep = "#1a425c";
+      waterDeepEdge = "#102a3d";
+      waveHighlight = "#ffd89b";
+      waveShadow = "#193e54";
     } else if (tod > 0.72 || tod < 0.14) {
-      waterBase = "#10324d";
-      waterDeep = "#091f33";
-      waterCaustic = "rgba(78, 168, 214, 0.14)";
-      waveHighlight = "#59b5db";
-      waveShadow = "#081a2b";
+      waterBase = "#0e3b5c";
+      waterShallow = "#17527a";
+      waterDeep = "#082238";
+      waterDeepEdge = "#041424";
+      waveHighlight = "#6fd0f5";
+      waveShadow = "#072136";
     }
 
     pxRect(0, 0, w, h, waterBase);
@@ -1465,49 +1468,82 @@
     ctx.translate(offsetX + state.camera.tx * baseScale, offsetY + state.camera.ty * baseScale);
     ctx.scale(baseScale * state.camera.scale, baseScale * state.camera.scale);
 
-    // Глубокие океанические впадины и мягкие цветовые переходы воды
-    const deepPatches = [
-      { x: 180, y: 220, rx: 190, ry: 110 },
-      { x: 780, y: 150, rx: 220, ry: 105 },
-      { x: 460, y: 740, rx: 210, ry: 95 },
-      { x: 1260, y: 430, rx: 180, ry: 140 }
+    // Светлые бирюзовые отмели вокруг островов и центрального моря
+    const shallowZones = [
+      { x: 465, y: 355, rx: 105, ry: 55 },
+      { x: 785, y: 520, rx: 120, ry: 62 },
+      { x: 960, y: 270, rx: 110, ry: 52 },
+      { x: 490, y: 690, rx: 115, ry: 48 }
     ];
-    deepPatches.forEach(p => {
-      pxEllipse(p.x, p.y, p.rx, p.ry, waterDeep);
-      pxEllipse(p.x, p.y, p.rx * 0.65, p.ry * 0.65, "rgba(16, 82, 108, 0.25)");
+    shallowZones.forEach(sz => {
+      pxEllipse(sz.x, sz.y, sz.rx, sz.ry, waterShallow);
     });
 
-    // 2. Подводные песчаные отмели, световые каустики и рябь по воде
-    const shoals = [
-      { x: 455, y: 365, rx: 52, ry: 22 },
-      { x: 785, y: 530, rx: 64, ry: 26 },
-      { x: 1020, y: 315, rx: 48, ry: 20 },
-      { x: 470, y: 690, rx: 66, ry: 24 },
-      { x: 840, y: 240, rx: 44, ry: 18 },
-      { x: 960, y: 650, rx: 54, ry: 22 }
+    // Ступенчатые глубокие ямы с тёмным контуром (как тёмный участок воды на скриншоте Stardew Valley)
+    const deepPits = [
+      { x: 470, y: 340, rx: 74, ry: 38 },
+      { x: 790, y: 515, rx: 88, ry: 44 },
+      { x: 1010, y: 310, rx: 68, ry: 34 },
+      { x: 470, y: 715, rx: 78, ry: 30 }
     ];
-    shoals.forEach((s, idx) => {
-      const sway = Math.sin(t * 1.6 + idx) * 2;
-      pxEllipse(s.x + sway, s.y, s.rx, s.ry, "rgba(72, 224, 214, 0.24)");
-      pxEllipseOutline(s.x + sway, s.y, s.rx * 0.72, s.ry * 0.72, waterCaustic, true, t * 0.7 + idx);
+    deepPits.forEach(dp => {
+      pxEllipseOutline(dp.x, dp.y, dp.rx + 2, dp.ry + 2, waterDeepEdge, false);
+      pxEllipse(dp.x, dp.y, dp.rx, dp.ry, waterDeep);
+      pxEllipse(dp.x - 6, dp.y - 3, dp.rx * 0.52, dp.ry * 0.48, "rgba(10, 58, 79, 0.42)");
     });
 
-    // Световые блики-каустики на воде
-    for (let k = 0; k < 42; k++) {
-      const kx = ((k * 239 + Math.round(Math.sin(t * 1.1 + k) * 6)) % 1340) + 30;
-      const ky = ((k * 157 + Math.round(Math.cos(t * 0.9 + k) * 4)) % 800) + 30;
-      pxRect(kx, ky, 4, 1, waterCaustic);
-      pxRect(kx + 5, ky + 1, 3, 1, waterCaustic);
-    }
+    // Подводные брёвна, камни и зелёные водоросли (детали как на скриншоте)
+    const logs = [
+      { x: 472, y: 336, angle: 0.42 },
+      { x: 795, y: 512, angle: -0.35 }
+    ];
+    logs.forEach(lg => {
+      ctx.save();
+      ctx.translate(lg.x, lg.y);
+      ctx.rotate(lg.angle);
+      pxRect(-18, -5, 36, 10, "#093c52");
+      pxRect(-17, -4, 34, 8, "#2c7a7b");
+      pxRect(-15, -2, 30, 4, "#3b948e");
+      pxRect(-21, -7, 7, 13, "#2c7a7b");
+      ctx.restore();
+    });
 
-    // Двухцветная рябь волн (светлый гребень + тёмная тень под ним как в Stardew Valley)
-    const waveShift = Math.round(Math.sin(t * 1.4) * 5);
-    for (let i = 0; i < 95; i++) {
-      const wx = ((i * 193) % 1360) + 20 + (i % 2 === 0 ? waveShift : -waveShift);
-      const wy = ((i * 127) % 820) + 20;
-      const len = i % 3 === 0 ? 12 : 8;
+    const underwaterStones = [
+      { x: 440, y: 356 }, { x: 498, y: 325 }, { x: 760, y: 530 },
+      { x: 825, y: 496 }, { x: 990, y: 322 }, { x: 445, y: 722 }
+    ];
+    underwaterStones.forEach(us => {
+      pxRect(us.x - 3, us.y - 2, 6, 4, "#093f57");
+      pxRect(us.x - 2, us.y - 1, 4, 2, "#35859c");
+    });
+
+    // Зелёные кустики подводных водорослей и белые водяные лилии (как на скриншоте)
+    const plants = [
+      { x: 422, y: 324, flower: true },
+      { x: 515, y: 354, flower: false },
+      { x: 742, y: 498, flower: true },
+      { x: 845, y: 532, flower: false },
+      { x: 965, y: 298, flower: true }
+    ];
+    plants.forEach(pl => {
+      pxEllipse(pl.x, pl.y, 6, 4, "#0d596e");
+      pxEllipse(pl.x, pl.y - 1, 5, 3, "#24a865");
+      if (pl.flower) {
+        pxRect(pl.x - 1, pl.y - 4, 3, 3, "#ffffff");
+        pxRect(pl.x, pl.y - 3, 1, 1, "#ffd166");
+      }
+    });
+
+    // Горизонтальные пиксельные блики и рябь по воде (как в Stardew Valley)
+    const waveShift = Math.round(Math.sin(t * 1.4) * 4);
+    for (let i = 0; i < 110; i++) {
+      const wx = ((i * 193) % 1360) + 18 + (i % 2 === 0 ? waveShift : -waveShift);
+      const wy = ((i * 127) % 820) + 18;
+      const len = i % 4 === 0 ? 10 : (i % 2 === 0 ? 6 : 4);
       pxRect(wx, wy, len, 2, waveHighlight);
-      pxRect(wx + 1, wy + 2, len - 2, 1, waveShadow);
+      if (i % 2 === 0) {
+        pxRect(wx + 1, wy + 2, Math.max(2, len - 2), 1, waveShadow);
+      }
     }
 
     // 3. Пунктирные морские маршруты кораблей
