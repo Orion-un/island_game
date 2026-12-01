@@ -1527,15 +1527,25 @@
       ctx.fillRect(px + 1, py, 2, 1);
     });
 
-    // Пиксельный шум, точечные блики и горизонтальные штрихи по всему полю мира и окружению
-    const spanW = WORLD_W + 600;
-    const spanH = WORLD_H + 400;
-    for (let i = 0; i < 420; i++) {
+    // Вычисляем видимую область мира на всём экране, чтобы точки и рябь покрывали всю воду без обрезки
+    const effScale = baseScale * state.camera.scale;
+    const txScreen = offsetX + state.camera.tx * baseScale;
+    const tyScreen = offsetY + state.camera.ty * baseScale;
+    const viewMinX = -txScreen / effScale - 80;
+    const viewMinY = -tyScreen / effScale - 80;
+    const viewMaxX = (w - txScreen) / effScale + 80;
+    const viewMaxY = (h - tyScreen) / effScale + 80;
+    const viewW = Math.max(400, viewMaxX - viewMinX);
+    const viewH = Math.max(400, viewMaxY - viewMinY);
+
+    // Пиксельный шум, точечные блики и горизонтальные штрихи по всей видимой воде
+    const speckCount = Math.min(900, Math.max(360, Math.round((viewW * viewH) / 3600)));
+    for (let i = 0; i < speckCount; i++) {
       const h1 = hash2(i, 17);
       const h2 = hash2(i, 73);
-      const bx = Math.round(h1 * spanW) - 300;
+      const bx = Math.round(viewMinX + h1 * viewW);
       const bobY = Math.round(Math.sin(t * 1.6 + i) * 1);
-      const by = Math.round(h2 * spanH) - 200 + bobY;
+      const by = Math.round(viewMinY + h2 * viewH) + bobY;
 
       if (i % 5 === 0) {
         const len = 3 + (i % 5);
@@ -1586,12 +1596,11 @@
     }
 
     if (state.weather === "rain" || state.weather === "storm") {
-      const rSpanW = WORLD_W + 600;
-      const rSpanH = WORLD_H + 400;
-      // Кольца ряби от падающих капель на воде по всей акватории
-      for (let sp = 0; sp < 52; sp++) {
-        const sx = Math.round(hash2(sp, 311) * rSpanW) - 300;
-        const sy = Math.round(hash2(sp, 619) * rSpanH) - 200;
+      // Кольца ряби от падающих капель на воде по всему видимому экрану
+      const rippleCount = Math.min(140, Math.max(60, Math.round((viewW * viewH) / 22000)));
+      for (let sp = 0; sp < rippleCount; sp++) {
+        const sx = Math.round(viewMinX + hash2(sp, 311) * viewW);
+        const sy = Math.round(viewMinY + hash2(sp, 619) * viewH);
         const phase = (t * 2.2 + sp * 0.37) % 1;
         const rad = 2 + phase * 6;
         ctx.strokeStyle = `rgba(215, 246, 255, ${(1 - phase) * 0.55})`;
@@ -1600,12 +1609,15 @@
         ctx.ellipse(sx, sy, rad, rad * 0.55, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
-      // Падающие капли дождя по всей области
+      // Падающие капли дождя по всей видимой области
       ctx.fillStyle = "rgba(210, 242, 255, 0.62)";
-      const dropCount = state.weather === "storm" ? 190 : 130;
+      const baseDrops = state.weather === "storm" ? 220 : 150;
+      const dropCount = Math.min(360, Math.max(baseDrops, Math.round((viewW * viewH) / 9000)));
       for (let r = 0; r < dropCount; r++) {
-        const rx = ((r * 173 - Math.floor(t * 150)) % rSpanW + rSpanW) % rSpanW - 300;
-        const ry = ((r * 97 + Math.floor(t * 300)) % rSpanH) - 200;
+        const spanX = Math.max(1, Math.round(viewW));
+        const spanY = Math.max(1, Math.round(viewH));
+        const rx = Math.round(viewMinX) + ((((r * 173 - Math.floor(t * 150)) % spanX) + spanX) % spanX);
+        const ry = Math.round(viewMinY) + ((((r * 97 + Math.floor(t * 300)) % spanY) + spanY) % spanY);
         ctx.fillRect(rx, ry, 2, 7);
       }
     }
