@@ -1208,23 +1208,46 @@
   }
 
   function drawBeaconMonument(t) {
-    if (state.beaconStage <= 0 && !state.beaconCompleted) return;
-    const bx = 795, by = 435;
-    const h = 14 + state.beaconStage * 8;
+    const bx = 835, by = 515;
+    const stage = state.beaconStage;
+    const h = 10 + stage * 9;
+
     // Рифовый островок под Великим Маяком
-    pxEllipse(bx, by + 4, 28, 15, "rgba(77, 224, 217, 0.35)");
-    pxEllipse(bx, by + 2, 20, 11, "#eab754");
-    // Каменная башня
-    pxRect(bx - 7, by - h, 14, h + 2, "#3d1d07");
-    pxRect(bx - 6, by - h + 1, 12, h, "#f5ead6");
-    pxRect(bx - 6, by - Math.floor(h * 0.55), 12, 4, "#b8352a");
-    if (state.beaconStage >= 3) {
-      pxEllipse(bx, by - h - 3, 6, 6, "#ffd166");
+    pxEllipse(bx, by + 5, 34, 18, "rgba(77, 224, 217, 0.32)");
+    pxEllipse(bx, by + 3, 25, 13, "#c78e34");
+    pxEllipse(bx, by + 1, 23, 11, "#eab754");
+    pxEllipse(bx, by, 14, 7, "#68b82e");
+
+    if (stage > 0 || state.beaconCompleted) {
+      pxEllipse(bx, by + 3, 12, 5, "rgba(32, 18, 5, 0.32)");
+      pxRect(bx - 8, by - h, 16, h + 2, "#3d1d07");
+      pxRect(bx - 7, by - h + 1, 14, h, "#f5ead6");
+      pxRect(bx - 7, by - Math.floor(h * 0.55), 14, 4, "#b8352a");
+      if (stage >= 2) {
+        pxRect(bx - 9, by - h - 3, 18, 4, "#5c2d06");
+        pxRect(bx - 8, by - h - 2, 16, 2, "#e69d24");
+      }
+      if (stage >= 3) {
+        const glow = 6 + Math.sin(t * 4) * 1.5;
+        pxEllipse(bx, by - h - 6, glow, glow, "#ffd166");
+      }
+    } else {
+      // Контур строящегося фундамента на карте
+      pxEllipseOutline(bx, by + 1, 14, 7, "#ffd166", true, t * 1.5);
     }
+
     if (state.beaconCompleted) {
-      const pulse = 18 + Math.sin(t * 3) * 4;
-      pxEllipseOutline(bx, by - h - 3, pulse, pulse * 0.75, "#fff3b0", true, t * 2);
+      const pulse = 22 + Math.sin(t * 3) * 4;
+      pxEllipseOutline(bx, by - h - 5, pulse, pulse * 0.75, "#fff3b0", true, t * 2);
     }
+
+    drawIslandSign(
+      bx,
+      by + 22,
+      "🌟 Великий маяк",
+      state.beaconCompleted ? "Зажжён!" : `Этап ${stage}/${BEACON_STAGES.length}`,
+      state.activeTab === "goal" && state.panelOpen
+    );
   }
 
   function drawShips(t) {
@@ -1561,10 +1584,24 @@
     }
 
     if (state.weather === "rain" || state.weather === "storm") {
-      ctx.fillStyle = "rgba(205, 238, 255, 0.55)";
-      for (let r = 0; r < 95; r++) {
-        const rx = ((r * 173 - Math.floor(t * 140)) % 1400 + 1400) % 1400;
-        const ry = ((r * 97 + Math.floor(t * 280)) % 860);
+      // Кольца ряби от падающих капель на воде
+      for (let sp = 0; sp < 28; sp++) {
+        const sx = Math.round(hash2(sp, 311) * (WORLD_W - 60)) + 30;
+        const sy = Math.round(hash2(sp, 619) * (WORLD_H - 60)) + 30;
+        const phase = (t * 2.2 + sp * 0.37) % 1;
+        const rad = 2 + phase * 6;
+        ctx.strokeStyle = `rgba(215, 246, 255, ${(1 - phase) * 0.55})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, rad, rad * 0.55, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // Падающие капли дождя
+      ctx.fillStyle = "rgba(210, 242, 255, 0.62)";
+      const dropCount = state.weather === "storm" ? 130 : 85;
+      for (let r = 0; r < dropCount; r++) {
+        const rx = ((r * 173 - Math.floor(t * 150)) % WORLD_W + WORLD_W) % WORLD_W;
+        const ry = ((r * 97 + Math.floor(t * 300)) % WORLD_H);
         ctx.fillRect(rx, ry, 2, 7);
       }
     }
@@ -1874,7 +1911,15 @@
 
       const relic = RELIC_DEFS.find(r => r.id === isl.relicId);
       const specMeta = RES_META[isl.specialty];
-      let html = `
+      const islandSwitcher = `
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;">
+          ${ISLAND_DEFS.map(item => `
+            <button class="btn ${item.id === isl.id ? "active" : ""}" data-pick-island="${item.id}" style="padding:4px 7px;font-size:11px;">
+              ${state.islands[item.id].unlocked ? RES_META[item.specialty].icon : "🌫️"} ${item.name.split(" ")[0]}
+            </button>
+          `).join("")}
+        </div>`;
+      let html = islandSwitcher + `
         <div class="card">
           <h3>Обзор острова <span style="font-size:11px;color:#2d8a7e;">${specMeta.icon} ${specMeta.label} (+${isl.campYield}/с)</span></h3>
           <p>${isl.desc}</p>
@@ -1904,6 +1949,13 @@
       });
 
       bodyEl.innerHTML = html;
+      bodyEl.querySelectorAll("[data-pick-island]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.selectedIsland = btn.dataset.pickIsland;
+          saveState();
+          renderSidePanel();
+        });
+      });
       document.getElementById("excavate-btn")?.addEventListener("click", () => {
         if (!spend(isl.ruinCost)) return;
         st.ruinExcavated = true;
