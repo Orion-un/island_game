@@ -88,6 +88,30 @@
     color: #241400; border-color: #ffd97d;
   }
 
+  /* Прогресс-бар главной цели */
+  .goal-track {
+    width: 100%; height: 9px; border-radius: 999px;
+    background: rgba(7, 25, 38, 0.85);
+    border: 1px solid rgba(145, 212, 232, 0.2);
+    overflow: hidden; margin: 8px 0;
+  }
+  .goal-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #4ad0c8, #f5c25b);
+    transition: width 0.35s ease;
+  }
+  .stage-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 8px; border-radius: 8px; font-size: 11px;
+    background: rgba(8, 25, 38, 0.72);
+    border: 1px solid rgba(145, 212, 232, 0.16);
+    margin: 0 4px 4px 0;
+  }
+  .stage-chip.done {
+    border-color: rgba(110, 231, 168, 0.5);
+    color: var(--success);
+  }
+
   /* Боковая панель контекста */
   .side-panel {
     position: absolute; top: 68px; right: 16px; bottom: 72px;
@@ -156,7 +180,7 @@
     to { opacity: 1; transform: translateY(0); }
   }
 
-  /* Модальное окно морских встреч */
+  /* Модальное окно морских встреч и финала */
   .modal-backdrop {
     position: absolute; inset: 0; z-index: 30;
     background: rgba(3, 12, 20, 0.72);
@@ -165,7 +189,7 @@
   }
   .modal-backdrop.open { display: flex; }
   .modal-card {
-    width: 420px; max-width: 100%;
+    width: 430px; max-width: 100%;
     background: #0d283b; border: 1px solid var(--accent);
     border-radius: 18px; padding: 18px;
     box-shadow: 0 24px 60px rgba(0,0,0,0.6);
@@ -223,7 +247,6 @@
   .rain-layer { animation: rainFall 0.65s linear infinite; }
   .gear-spin { transform-box: fill-box; transform-origin: center; animation: gearSpin 8s linear infinite; }
 
-  /* Гарантируем, что элементы внутри SVG-узлов островов, сундуков, событий и кораблей не перехватывают клики мимо data-* узла */
   .island-node *, .chest-node *, .sea-event-node *, .ship-node * {
     pointer-events: none;
   }
@@ -327,7 +350,8 @@
 
   <!-- Нижний док вкладок -->
   <div class="bottom-dock">
-    <button class="btn active" data-tab="island">🏝️ Остров и руины</button>
+    <button class="btn active" data-tab="goal">🌟 Великий маяк</button>
+    <button class="btn" data-tab="island">🏝️ Остров и руины</button>
     <button class="btn" data-tab="shipyard">⛵ Верфь и флот</button>
     <button class="btn" data-tab="relics">🏺 Реликвии</button>
     <button class="btn" data-tab="atlas">📖 Атлас гильдии</button>
@@ -335,7 +359,7 @@
     <button class="btn" id="reset-save" title="Начать заново">🔄 Сброс</button>
   </div>
 
-  <!-- Модальное окно морских встреч -->
+  <!-- Модальное окно морских встреч и финала -->
   <div class="modal-backdrop" id="event-modal">
     <div class="modal-card">
       <h2 id="modal-title">Морская встреча</h2>
@@ -347,9 +371,11 @@
 
 <script>
 (() => {
-  const SAVE_KEY = "pocket_archipelago_v3_economy_visuals";
+  const SAVE_KEY = "pocket_archipelago_v4_goal_offline_balance";
   const MIN_ZOOM = 0.65;
   const MAX_ZOOM = 2.6;
+  const MAX_OFFLINE_SEC = 8 * 3600; // До 8 часов офлайн-добычи
+  const OFFLINE_EFFICIENCY = 0.65;
 
   const RES_META = {
     coins:  { icon: "🪙", label: "Монеты" },
@@ -365,15 +391,44 @@
       .join(", ");
   }
 
-  // Усиленная экономика: базовые темпы выше, рост стоимости мягче, поздние острова добывают профильные ресурсы бодрее
+  // Главная цель игры: 5 этапов возведения «Великого Маяка Архипелага»
+  const BEACON_STAGES = [
+    {
+      step: 1, title: "1. Фундамент из базальта",
+      desc: "Заложить прочное основание на рифах архипелага.",
+      cost: { wood: 90, stone: 75, coins: 160 }
+    },
+    {
+      step: 2, title: "2. Башня гильдии",
+      desc: "Возвести каменную башню и закрепить корабельные тросы.",
+      cost: { wood: 140, stone: 130, coins: 260, pearls: 14 }
+    },
+    {
+      step: 3, title: "3. Коралловый резонатор",
+      desc: "Встроить жемчужные резонаторы для усиления сигнала в тумане.",
+      cost: { wood: 180, stone: 165, pearls: 28, coins: 380 }
+    },
+    {
+      step: 4, title: "4. Оптическая призма",
+      desc: "Установить огранённые самоцветы для фокусировки луча.",
+      cost: { stone: 220, pearls: 42, gems: 14, coins: 520 }
+    },
+    {
+      step: 5, title: "5. Зажжение Вечного Огня",
+      desc: "Соединить древние реликвии и осветить весь архипелаг навсегда.",
+      cost: { wood: 260, stone: 260, pearls: 60, gems: 24, coins: 750 }
+    }
+  ];
+
+  // Сбалансированная экономика: темпы ниже, чтобы развитие занимало время и ощущалась ценность каждого улучшения
   const ISLAND_DEFS = [
     {
       id: "home", name: "Домашний атолл", x: 310, y: 450, rx: 92, ry: 66,
       sand: "#f3d89c", grass: "#49a868", accent: "#2d7d4d",
       desc: "Уютная лагуна с пресными источниками и тихой гаванью.",
-      specialty: "wood", campYield: 1.8, unlockCost: null,
+      specialty: "wood", campYield: 0.75, unlockCost: null,
       ruinName: "Заросший алтарь приливов",
-      ruinCost: { wood: 40, stone: 25, coins: 50 },
+      ruinCost: { wood: 65, stone: 45, coins: 95 },
       relicId: "tide_heart",
       landmark: "palm_grove"
     },
@@ -381,9 +436,9 @@
       id: "reef", name: "Изумрудный риф", x: 590, y: 260, rx: 82, ry: 58,
       sand: "#f6e0aa", grass: "#38b28c", accent: "#1e7a66",
       desc: "Мелководные коралловые сады, богатые жемчугом и рыбой.",
-      specialty: "pearls", campYield: 1.65, unlockCost: { coins: 85, wood: 45 },
+      specialty: "pearls", campYield: 0.55, unlockCost: { coins: 140, wood: 75 },
       ruinName: "Затонувшая обсерватория",
-      ruinCost: { stone: 48, pearls: 14, coins: 95 },
+      ruinCost: { stone: 85, pearls: 24, coins: 165 },
       relicId: "depth_prism",
       landmark: "coral_arch"
     },
@@ -391,9 +446,9 @@
       id: "basalt", name: "Базальтовый шпиль", x: 650, y: 610, rx: 88, ry: 64,
       sand: "#d8c7a8", grass: "#638c6d", accent: "#435366",
       desc: "Отвесные скалы и древние каменоломни из тёмного базальта.",
-      specialty: "stone", campYield: 1.85, unlockCost: { coins: 110, wood: 65 },
+      specialty: "stone", campYield: 0.7, unlockCost: { coins: 190, wood: 110 },
       ruinName: "Монолит ветров",
-      ruinCost: { wood: 70, stone: 60, coins: 120 },
+      ruinCost: { wood: 120, stone: 105, coins: 210 },
       relicId: "wind_compass",
       landmark: "monolith"
     },
@@ -401,9 +456,9 @@
       id: "fort", name: "Торговый форт", x: 930, y: 410, rx: 96, ry: 68,
       sand: "#edd096", grass: "#69a653", accent: "#a85638",
       desc: "Оживлённый перекрёсток морских путей и ремесленных лавок.",
-      specialty: "coins", campYield: 2.6, unlockCost: { coins: 165, stone: 55, pearls: 10 },
+      specialty: "coins", campYield: 1.15, unlockCost: { coins: 280, stone: 95, pearls: 18 },
       ruinName: "Тайник старой гильдии",
-      ruinCost: { coins: 185, pearls: 20, gems: 6 },
+      ruinCost: { coins: 310, pearls: 34, gems: 10 },
       relicId: "navigator_chrono",
       landmark: "fort_tower"
     },
@@ -411,9 +466,9 @@
       id: "mist", name: "Туманный архипелаг", x: 1110, y: 210, rx: 85, ry: 60,
       sand: "#dfd6be", grass: "#4c8f85", accent: "#315b63",
       desc: "Окутанные дымкой островки, хранящие древние навигационные карты.",
-      specialty: "pearls", campYield: 1.9, unlockCost: { coins: 230, wood: 95, stone: 80 },
+      specialty: "pearls", campYield: 0.65, unlockCost: { coins: 390, wood: 165, stone: 135 },
       ruinName: "Храм зеркальных линз",
-      ruinCost: { stone: 95, pearls: 28, gems: 10 },
+      ruinCost: { stone: 165, pearls: 45, gems: 15 },
       relicId: "sun_lens",
       landmark: "stone_rings"
     },
@@ -421,26 +476,26 @@
       id: "volcano", name: "Закатный вулкан", x: 1140, y: 630, rx: 98, ry: 72,
       sand: "#c7b199", grass: "#5a6e58", accent: "#8c3b2b",
       desc: "Дымящийся пик с жилами огненных самоцветов в остывшей лаве.",
-      specialty: "gems", campYield: 1.15, unlockCost: { coins: 310, stone: 120, pearls: 24 },
+      specialty: "gems", campYield: 0.32, unlockCost: { coins: 520, stone: 200, pearls: 38 },
       ruinName: "Кузница сердца земли",
-      ruinCost: { wood: 125, stone: 135, gems: 16 },
+      ruinCost: { wood: 210, stone: 220, gems: 22 },
       relicId: "current_atlas",
       landmark: "volcano_peak"
     }
   ];
 
   const BUILDING_DEFS = [
-    { id: "camp", name: "Добывающий лагерь", icon: "🪓", baseCost: { coins: 30, wood: 18 }, desc: "Добывает профильный ресурс острова за уровень (плюс +0.6 🪙/с за каждый уровень)." },
-    { id: "workshop", name: "Мастерская", icon: "⚙️", baseCost: { coins: 55, wood: 35, stone: 20 }, desc: "Синергия: +42% к добыче всех построек на этом острове за уровень." },
-    { id: "lighthouse", name: "Маяк", icon: "🗼", baseCost: { coins: 75, stone: 38, pearls: 6 }, desc: "Освещает путь: +45% дохода ночью и +18% скорости кораблей за уровень." },
-    { id: "market", name: "Причал купцов", icon: "⚓", baseCost: { coins: 65, wood: 42, stone: 18 }, desc: "+3.2 монеты в сек. за уровень и усиленные торговые награды в гавани." }
+    { id: "camp", name: "Добывающий лагерь", icon: "🪓", baseCost: { coins: 48, wood: 30 }, desc: "Добывает профильный ресурс острова и +0.25 🪙/с за уровень." },
+    { id: "workshop", name: "Мастерская", icon: "⚙️", baseCost: { coins: 90, wood: 55, stone: 35 }, desc: "Синергия: +24% к добыче всех построек на этом острове за уровень." },
+    { id: "lighthouse", name: "Маяк", icon: "🗼", baseCost: { coins: 120, stone: 65, pearls: 10 }, desc: "Освещает путь: +30% дохода ночью и +12% скорости кораблей за уровень." },
+    { id: "market", name: "Причал купцов", icon: "⚓", baseCost: { coins: 105, wood: 70, stone: 32 }, desc: "+1.35 монеты в сек. за уровень и +10% к торговым наградам в гавани." }
   ];
 
   const RELIC_DEFS = [
-    { id: "tide_heart", name: "Сердце прилива", icon: "🐚", bonus: "+30% к базовой добыче всех ресурсов", island: "Домашний атолл" },
-    { id: "depth_prism", name: "Призма глубин", icon: "🔮", bonus: "+45% к находкам жемчуга и наградам из сундуков", island: "Изумрудный риф" },
-    { id: "wind_compass", name: "Компас ветров", icon: "🧭", bonus: "+35% к скорости всех кораблей в море", island: "Базальтовый шпиль" },
-    { id: "navigator_chrono", name: "Хронометр штурмана", icon: "⏱️", bonus: "+35% к наградам за контракты гильдии", island: "Торговый форт" },
+    { id: "tide_heart", name: "Сердце прилива", icon: "🐚", bonus: "+18% к базовой добыче всех ресурсов", island: "Домашний атолл" },
+    { id: "depth_prism", name: "Призма глубин", icon: "🔮", bonus: "+25% к находкам жемчуга и наградам из сундуков", island: "Изумрудный риф" },
+    { id: "wind_compass", name: "Компас ветров", icon: "🧭", bonus: "+25% к скорости всех кораблей в море", island: "Базальтовый шпиль" },
+    { id: "navigator_chrono", name: "Хронометр штурмана", icon: "⏱️", bonus: "+25% к наградам за контракты гильдии", island: "Торговый форт" },
     { id: "sun_lens", name: "Солнечная линза", icon: "☀️", bonus: "Маяки дают ночной бонус круглосуточно", island: "Туманный архипелаг" },
     { id: "current_atlas", name: "Атлас течений", icon: "🗺️", bonus: "Корабли не замедляются во время шторма и тумана", island: "Закатный вулкан" }
   ];
@@ -448,20 +503,20 @@
   const SHIP_CLASSES = {
     schooner: {
       id: "schooner", name: "Шхуна-разведчик", icon: "⛵",
-      speed: 82, cargoMult: 1.15, stormResist: 0.78,
-      cost: { coins: 100, wood: 75 },
+      speed: 72, cargoMult: 1.0, stormResist: 0.75,
+      cost: { coins: 150, wood: 110 },
       desc: "Лёгкая и манёвренная. Быстро скользит между островами в ясную погоду."
     },
     galleon: {
       id: "galleon", name: "Торговый галеон", icon: "🚢",
-      speed: 62, cargoMult: 2.0, stormResist: 0.88,
-      cost: { coins: 215, wood: 140, stone: 60 },
-      desc: "Вместительный трюм приносит вдвое больше ресурсов с каждого рейса."
+      speed: 54, cargoMult: 1.75, stormResist: 0.85,
+      cost: { coins: 310, wood: 210, stone: 95 },
+      desc: "Вместительный трюм приносит больше ресурсов с каждого рейса."
     },
     steamer: {
       id: "steamer", name: "Паровой катер", icon: "🛳️",
-      speed: 102, cargoMult: 1.5, stormResist: 1.0,
-      cost: { coins: 340, wood: 120, stone: 110, gems: 10 },
+      speed: 92, cargoMult: 1.35, stormResist: 1.0,
+      cost: { coins: 480, wood: 185, stone: 170, gems: 14 },
       desc: "Железный корпус и паровой ход — не боится встречного ветра и штормов."
     }
   };
@@ -483,9 +538,9 @@
 
   const WEATHER_TYPES = [
     { id: "clear", name: "Ясно", icon: "🌤️", speedMult: 1.0, prodMult: 1.0 },
-    { id: "fog", name: "Морской туман", icon: "🌫️", speedMult: 0.85, prodMult: 1.08 },
-    { id: "rain", name: "Тропический ливень", icon: "🌧️", speedMult: 0.92, prodMult: 1.2 },
-    { id: "storm", name: "Шторм", icon: "⛈️", speedMult: 0.68, prodMult: 0.95 }
+    { id: "fog", name: "Морской туман", icon: "🌫️", speedMult: 0.84, prodMult: 1.05 },
+    { id: "rain", name: "Тропический ливень", icon: "🌧️", speedMult: 0.9, prodMult: 1.12 },
+    { id: "storm", name: "Шторм", icon: "⛈️", speedMult: 0.65, prodMult: 0.92 }
   ];
 
   const FAUNA_DEFS = [
@@ -497,7 +552,10 @@
 
   function createDefaultState() {
     return {
-      res: { coins: 130, wood: 80, stone: 45, pearls: 10, gems: 3 },
+      res: { coins: 95, wood: 65, stone: 30, pearls: 4, gems: 1 },
+      lastSavedAt: Date.now(),
+      beaconStage: 0,
+      beaconCompleted: false,
       speed: 1,
       sound: false,
       timeOfDay: 0.25,
@@ -505,10 +563,10 @@
       weatherTimer: 45,
       camera: { scale: 1, tx: 0, ty: 0 },
       selectedIsland: "home",
-      activeTab: "island",
+      activeTab: "goal",
       panelOpen: true,
       islands: {
-        home: { unlocked: true, buildings: { camp: 1, workshop: 0, lighthouse: 0, market: 1 }, ruinExcavated: false },
+        home: { unlocked: true, buildings: { camp: 1, workshop: 0, lighthouse: 0, market: 0 }, ruinExcavated: false },
         reef: { unlocked: false, buildings: { camp: 0, workshop: 0, lighthouse: 0, market: 0 }, ruinExcavated: false },
         basalt: { unlocked: false, buildings: { camp: 0, workshop: 0, lighthouse: 0, market: 0 }, ruinExcavated: false },
         fort: { unlocked: false, buildings: { camp: 0, workshop: 0, lighthouse: 0, market: 0 }, ruinExcavated: false },
@@ -533,14 +591,16 @@
         eventsSeen: []
       },
       contracts: [
-        { id: "c1", title: "Лес для верфи", req: { wood: 60 }, reward: { coins: 110, pearls: 6 }, done: false },
-        { id: "c2", title: "Камень для волнореза", req: { stone: 55 }, reward: { coins: 135, gems: 3 }, done: false },
-        { id: "c3", title: "Жемчужное ожерелье", req: { pearls: 20 }, reward: { coins: 250, gems: 6 }, done: false }
+        { id: "c1", title: "Лес для верфи", req: { wood: 85 }, reward: { coins: 120, pearls: 6 }, done: false },
+        { id: "c2", title: "Камень для волнореза", req: { stone: 80 }, reward: { coins: 150, gems: 3 }, done: false },
+        { id: "c3", title: "Жемчужное ожерелье", req: { pearls: 28 }, reward: { coins: 260, gems: 6 }, done: false }
       ]
     };
   }
 
+  let offlineReport = null;
   let state = loadState();
+
   function loadState() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
@@ -559,13 +619,39 @@
           });
         }
       });
+
+      // Начисление ресурсов за время, пока игра была закрыта
+      if (typeof merged.lastSavedAt === "number" && merged.lastSavedAt > 0) {
+        const elapsedSec = Math.max(0, (Date.now() - merged.lastSavedAt) / 1000);
+        const clampedSec = Math.min(elapsedSec, MAX_OFFLINE_SEC);
+        if (clampedSec >= 10) {
+          const baseRates = calcRatesForState(merged);
+          const gained = {};
+          Object.entries(baseRates).forEach(([k, r]) => {
+            const amount = Math.floor(r * clampedSec * OFFLINE_EFFICIENCY);
+            if (amount > 0) {
+              gained[k] = amount;
+              merged.res[k] = (merged.res[k] || 0) + amount;
+            }
+          });
+          offlineReport = {
+            seconds: Math.round(clampedSec),
+            gained
+          };
+        }
+      }
+      merged.lastSavedAt = Date.now();
       return merged;
     } catch {
       return createDefaultState();
     }
   }
+
   function saveState() {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch {}
+    try {
+      state.lastSavedAt = Date.now();
+      localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+    } catch {}
   }
 
   const svgCanvas = document.getElementById("sea-canvas");
@@ -636,7 +722,7 @@
     el.style.borderLeftColor = color;
     el.textContent = msg;
     stack.appendChild(el);
-    setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 300); }, 3600);
+    setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 300); }, 3800);
   }
 
   function hasRelic(id) { return state.relics.includes(id); }
@@ -656,14 +742,17 @@
   }
 
   function getBuildingCost(bDef, level) {
-    const mult = Math.pow(1.38, level);
+    const mult = Math.pow(1.46, level);
     const out = {};
     Object.entries(bDef.baseCost).forEach(([k, v]) => out[k] = Math.round(v * mult));
     return out;
   }
 
+  function isNightForState(stObj) {
+    return stObj.timeOfDay > 0.72 || stObj.timeOfDay < 0.14;
+  }
   function isNight() {
-    return state.timeOfDay > 0.72 || state.timeOfDay < 0.14;
+    return isNightForState(state);
   }
 
   function getFleetSpeedBonus() {
@@ -672,35 +761,51 @@
       const st = state.islands[isl.id];
       if (st && st.unlocked) totalLighthouses += (st.buildings.lighthouse || 0);
     });
-    const lighthouseBonus = 1 + totalLighthouses * 0.18;
-    const relicSpeed = hasRelic("wind_compass") ? 1.35 : 1.0;
+    const lighthouseBonus = 1 + totalLighthouses * 0.12;
+    const relicSpeed = hasRelic("wind_compass") ? 1.25 : 1.0;
     return lighthouseBonus * relicSpeed;
   }
 
-  function calcRates() {
+  function calcRatesForState(stObj) {
     const rates = { coins: 0, wood: 0, stone: 0, pearls: 0, gems: 0 };
-    const wObj = WEATHER_TYPES.find(w => w.id === state.weather) || WEATHER_TYPES[0];
-    const relicProd = hasRelic("tide_heart") ? 1.3 : 1.0;
+    const wObj = WEATHER_TYPES.find(w => w.id === stObj.weather) || WEATHER_TYPES[0];
+    const relicProd = (stObj.relics || []).includes("tide_heart") ? 1.18 : 1.0;
+    const night = isNightForState(stObj);
+    const sunLens = (stObj.relics || []).includes("sun_lens");
+    const depthPrism = (stObj.relics || []).includes("depth_prism");
 
     ISLAND_DEFS.forEach(isl => {
-      const st = state.islands[isl.id];
+      const st = stObj.islands[isl.id];
       if (!st || !st.unlocked) return;
       const b = st.buildings;
-      const workshopMult = 1 + (b.workshop || 0) * 0.42;
-      const lighthouseActive = (b.lighthouse || 0) > 0 && (isNight() || hasRelic("sun_lens"));
-      const lighthouseMult = lighthouseActive ? 1 + b.lighthouse * 0.45 : 1.0;
+      const workshopMult = 1 + (b.workshop || 0) * 0.24;
+      const lighthouseActive = (b.lighthouse || 0) > 0 && (night || sunLens);
+      const lighthouseMult = lighthouseActive ? 1 + b.lighthouse * 0.3 : 1.0;
 
       if (b.camp > 0) {
         let base = b.camp * isl.campYield * workshopMult * relicProd * wObj.prodMult;
-        if (isl.specialty === "pearls" && hasRelic("depth_prism")) base *= 1.45;
+        if (isl.specialty === "pearls" && depthPrism) base *= 1.25;
         rates[isl.specialty] += base;
-        rates.coins += b.camp * 0.6 * workshopMult * wObj.prodMult;
+        rates.coins += b.camp * 0.25 * workshopMult * wObj.prodMult;
       }
       if (b.market > 0) {
-        rates.coins += b.market * 3.2 * workshopMult * lighthouseMult * wObj.prodMult;
+        rates.coins += b.market * 1.35 * workshopMult * lighthouseMult * wObj.prodMult;
       }
     });
     return rates;
+  }
+
+  function calcRates() {
+    return calcRatesForState(state);
+  }
+
+  function formatDurationShort(sec) {
+    if (sec < 60) return `${sec} сек.`;
+    const mins = Math.floor(sec / 60);
+    if (mins < 60) return `${mins} мин.`;
+    const hrs = Math.floor(mins / 60);
+    const remMins = mins % 60;
+    return remMins > 0 ? `${hrs} ч. ${remMins} мин.` : `${hrs} ч.`;
   }
 
   function initStaticScene() {
@@ -736,13 +841,11 @@
     `;
   }
 
-  // Визуализация построек и ориентиров на острове
   function renderLandmark(isl, st) {
     const x = isl.x, y = isl.y;
     const b = st.buildings || {};
     let svg = "";
 
-    // 1. Природные ориентиры острова
     if (isl.landmark === "palm_grove") {
       svg += `
         <g class="palm-sway" transform="translate(${x - 28}, ${y - 16})">
@@ -763,7 +866,6 @@
               <ellipse cx="${x + 1}" cy="${y - 43}" rx="8" ry="3.2" fill="#ff6a3d" filter="url(#softGlow)"/>`;
     }
 
-    // 2. Постройка: Добывающий лагерь (слева-сверху на острове)
     if ((b.camp || 0) > 0) {
       const cx = x - isl.rx * 0.36;
       const cy = y - isl.ry * 0.16;
@@ -777,7 +879,6 @@
         </g>`;
     }
 
-    // 3. Постройка: Мастерская (справа-сверху на острове)
     if ((b.workshop || 0) > 0) {
       const wx = x + isl.rx * 0.24;
       const wy = y - isl.ry * 0.32;
@@ -790,7 +891,6 @@
         </g>`;
     }
 
-    // 4. Постройка: Причал купцов (у южного берега)
     if ((b.market || 0) > 0) {
       const mx = x + isl.rx * 0.14;
       const my = y + isl.ry * 0.38;
@@ -803,7 +903,6 @@
         </g>`;
     }
 
-    // 5. Постройка: Маяк (справа у берега + луч света)
     if ((b.lighthouse || 0) > 0) {
       const lx = x + isl.rx * 0.42;
       const ly = y - isl.ry * 0.12;
@@ -818,7 +917,6 @@
         </g>`;
     }
 
-    // 6. Древние руины (слева-снизу)
     const rx = x - isl.rx * 0.34;
     const ry = y + isl.ry * 0.28;
     svg += `
@@ -829,6 +927,19 @@
       </g>`;
 
     return svg;
+  }
+
+  function renderBeaconMonument() {
+    if (state.beaconStage <= 0 && !state.beaconCompleted) return "";
+    const bx = 795, by = 435;
+    const h = 14 + state.beaconStage * 9;
+    return `
+      <g transform="translate(${bx}, ${by})" opacity="0.92">
+        <ellipse cx="0" cy="6" rx="22" ry="11" fill="#f3d89c" opacity="0.35" />
+        <polygon points="-9,4 -5,${4 - h} 5,${4 - h} 9,4" fill="#d8e6ed" stroke="#4ad0c8" stroke-width="1.2" />
+        ${state.beaconStage >= 3 ? `<circle cx="0" cy="${2 - h}" r="6" fill="#ffd166" filter="url(#softGlow)" />` : ""}
+        ${state.beaconCompleted ? `<circle cx="0" cy="${2 - h}" r="28" fill="none" stroke="#ffd166" stroke-width="1.5" stroke-dasharray="4 4" class="event-pulse" />` : ""}
+      </g>`;
   }
 
   function renderMap() {
@@ -862,6 +973,7 @@
           <text x="${isl.x}" y="${isl.y + isl.ry + 21}" text-anchor="middle" fill="#eef7fb" font-size="11.5" font-weight="600">${specIcon} ${isl.name}</text>
         </g>`;
     });
+    islandsHtml += renderBeaconMonument();
     islandsLayer.innerHTML = islandsHtml;
 
     const routesLayer = document.getElementById("routes-layer");
@@ -982,7 +1094,7 @@
     document.getElementById("res-bar").innerHTML = Object.entries(RES_META).map(([key, meta]) => `
       <div class="res-pill" title="${meta.label}">
         <span>${meta.icon} ${Math.floor((state.res[key] || 0) + 1e-6)}</span>
-        <span class="rate">+${rates[key].toFixed(1)}/с</span>
+        <span class="rate">+${rates[key].toFixed(2)}/с</span>
       </div>`).join("");
   }
 
@@ -1015,6 +1127,25 @@
     }).join("") + `</div>`;
   }
 
+  function openVictoryModal() {
+    const modal = document.getElementById("event-modal");
+    document.getElementById("modal-title").textContent = "🌟 Великий Маяк зажжён!";
+    document.getElementById("modal-desc").textContent =
+      "Вы объединили острова, собрали экспедиции, нашли древние реликвии и зажгли Вечный Огонь архипелага. Можете продолжить развивать острова и собирать Атлас или начать новое плавание.";
+    document.getElementById("modal-actions").innerHTML = `
+      <button class="btn gold" id="vic-continue">Продолжить исследование архипелага</button>
+      <button class="btn" id="vic-restart">Начать новый архипелаг</button>`;
+    document.getElementById("vic-continue").onclick = () => modal.classList.remove("open");
+    document.getElementById("vic-restart").onclick = () => {
+      localStorage.removeItem(SAVE_KEY);
+      state = createDefaultState();
+      modal.classList.remove("open");
+      renderAll();
+      toast("Новое приключение началось!");
+    };
+    modal.classList.add("open");
+  }
+
   function renderSidePanel() {
     const panel = document.getElementById("side-panel");
     panel.style.display = state.panelOpen ? "flex" : "none";
@@ -1023,7 +1154,70 @@
     const titleEl = document.getElementById("panel-title");
     const bodyEl = document.getElementById("panel-body");
 
-    if (state.activeTab === "island") {
+    if (state.activeTab === "goal") {
+      titleEl.textContent = "🌟 Великий маяк — Цель игры";
+      const pct = Math.round((state.beaconStage / BEACON_STAGES.length) * 100);
+      const currentStage = BEACON_STAGES[state.beaconStage] || null;
+      const unlockedCount = ISLAND_DEFS.filter(i => state.islands[i.id].unlocked).length;
+
+      let html = `
+        <div class="card">
+          <h3>Прогресс строительства <span>${state.beaconStage} / ${BEACON_STAGES.length} (${pct}%)</span></h3>
+          <p>Главная цель архипелага — возвести <b>Великий Маяк</b> в центре моря, чтобы ни один корабль не сбился с пути даже в сильнейший шторм.</p>
+          <div class="goal-track"><div class="goal-fill" style="width:${pct}%"></div></div>
+          <p style="font-size:11px;color:#eef7fb;">Открыто островов: <b>${unlockedCount}/${ISLAND_DEFS.length}</b> • Реликвий: <b>${state.relics.length}/${RELIC_DEFS.length}</b></p>
+        </div>`;
+
+      if (currentStage) {
+        html += `
+          <div class="card">
+            <h3>${currentStage.title}</h3>
+            <p>${currentStage.desc}</p>
+            ${formatCostInteractiveHtml(currentStage.cost)}
+            <button class="btn gold" id="advance-beacon-btn" data-cost='${JSON.stringify(currentStage.cost)}' ${canAfford(currentStage.cost) ? "" : "disabled"}>🔨 Возвести этап</button>
+          </div>`;
+      } else {
+        html += `
+          <div class="card">
+            <h3>✅ Великий Маяк завершён!</h3>
+            <p>Вечный Огонь освещает весь архипелаг. Вы можете продолжить строить острова, открывать реликвии и выполнять контракты.</p>
+            <button class="btn" id="open-victory-again">Посмотреть итог</button>
+          </div>`;
+      }
+
+      html += `
+        <div class="card">
+          <h3>Этапы проекта</h3>
+          <div>
+            ${BEACON_STAGES.map(s => {
+              const done = s.step <= state.beaconStage;
+              return `<span class="stage-chip ${done ? "done" : ""}">${done ? "✓" : "•"} ${s.title}</span>`;
+            }).join("")}
+          </div>
+        </div>`;
+
+      bodyEl.innerHTML = html;
+
+      document.getElementById("advance-beacon-btn")?.addEventListener("click", () => {
+        if (!currentStage || !spend(currentStage.cost)) return;
+        state.beaconStage += 1;
+        playTone(680, 0.3, "triangle", 0.06);
+        if (state.beaconStage >= BEACON_STAGES.length) {
+          state.beaconCompleted = true;
+          saveState();
+          renderAll();
+          openVictoryModal();
+        } else {
+          toast(`Этап завершён: ${currentStage.title}!`, "#f5c25b");
+          saveState();
+          renderAll();
+        }
+      });
+
+      document.getElementById("open-victory-again")?.addEventListener("click", openVictoryModal);
+    }
+
+    else if (state.activeTab === "island") {
       const isl = ISLAND_DEFS.find(i => i.id === state.selectedIsland) || ISLAND_DEFS[0];
       const st = state.islands[isl.id];
       titleEl.textContent = `🏝️ ${isl.name}`;
@@ -1085,7 +1279,7 @@
         const lvl = st.buildings[bDef.id] || 0;
         const cost = getBuildingCost(bDef, lvl);
         const detailDesc = bDef.id === "camp"
-          ? `+${isl.campYield} ${specMeta.icon} ${specMeta.label}/с и +0.6 🪙/с за уровень.`
+          ? `+${isl.campYield} ${specMeta.icon} ${specMeta.label}/с и +0.25 🪙/с за уровень.`
           : bDef.desc;
         html += `
           <div class="card">
@@ -1273,7 +1467,7 @@
 
     else if (state.activeTab === "contracts") {
       titleEl.textContent = "📜 Контракты гильдии";
-      const mult = hasRelic("navigator_chrono") ? 1.35 : 1.0;
+      const mult = hasRelic("navigator_chrono") ? 1.25 : 1.0;
       bodyEl.innerHTML = state.contracts.map(c => {
         const scaledReward = {};
         Object.entries(c.reward).forEach(([k, v]) => scaledReward[k] = Math.round(v * mult));
@@ -1340,35 +1534,35 @@
       title.textContent = "🍾 Бутылка с древней картой";
       desc.textContent = "Внутри плотно закупоренной бутылки виднеется обрывок пергамента с координатами отмели.";
       actions.innerHTML = `
-        <button class="btn gold" id="ev-opt-1">Расшифровать координаты (+45 🪙, +6 🦪)</button>
-        <button class="btn" id="ev-opt-2">Передать в Атлас гильдии (+3 💎)</button>`;
+        <button class="btn gold" id="ev-opt-1">Расшифровать координаты (+35 🪙, +4 🦪)</button>
+        <button class="btn" id="ev-opt-2">Передать в Атлас гильдии (+2 💎)</button>`;
       document.getElementById("ev-opt-1").onclick = () => {
-        gainRes({ coins: 45, pearls: 6 }); modal.classList.remove("open"); renderAll();
+        gainRes({ coins: 35, pearls: 4 }); modal.classList.remove("open"); renderAll();
       };
       document.getElementById("ev-opt-2").onclick = () => {
-        gainRes({ gems: 3 }); modal.classList.remove("open"); renderAll();
+        gainRes({ gems: 2 }); modal.classList.remove("open"); renderAll();
       };
     } else if (ev.kind === "merchant") {
       title.textContent = "⛵ Бродячий торговец на плоту";
       desc.textContent = "Старый мореход предлагает обменять излишки древесины на редкие самоцветы.";
       actions.innerHTML = `
-        <button class="btn gold" id="ev-opt-1" ${canAfford({ wood: 30 }) ? "" : "disabled"}>Обменять 30 🪵 на 4 💎</button>
-        <button class="btn" id="ev-opt-2">Пожелать попутного ветра (+25 🪙)</button>`;
+        <button class="btn gold" id="ev-opt-1" ${canAfford({ wood: 40 }) ? "" : "disabled"}>Обменять 40 🪵 на 3 💎</button>
+        <button class="btn" id="ev-opt-2">Пожелать попутного ветра (+20 🪙)</button>`;
       document.getElementById("ev-opt-1").onclick = () => {
-        if (spend({ wood: 30 })) gainRes({ gems: 4 });
+        if (spend({ wood: 40 })) gainRes({ gems: 3 });
         modal.classList.remove("open"); renderAll();
       };
       document.getElementById("ev-opt-2").onclick = () => {
-        gainRes({ coins: 25 }); modal.classList.remove("open"); renderAll();
+        gainRes({ coins: 20 }); modal.classList.remove("open"); renderAll();
       };
     } else {
       title.textContent = "🐋 Встреча с синим левиафаном";
       desc.textContent = "Огромный кит спокойно вынырнул рядом с архипелагом. Команда в восторге от зрелища!";
       if (!state.atlas.fauna.includes("whale")) state.atlas.fauna.push("whale");
       actions.innerHTML = `
-        <button class="btn gold" id="ev-opt-1">Занести в Атлас гильдии (+50 🪙, +8 🦪)</button>`;
+        <button class="btn gold" id="ev-opt-1">Занести в Атлас гильдии (+40 🪙, +5 🦪)</button>`;
       document.getElementById("ev-opt-1").onclick = () => {
-        gainRes({ coins: 50, pearls: 8 }); modal.classList.remove("open"); renderAll();
+        gainRes({ coins: 40, pearls: 5 }); modal.classList.remove("open"); renderAll();
       };
     }
 
@@ -1385,7 +1579,6 @@
     renderSidePanel();
   }
 
-  // Надёжный выбор острова/сундука/события/корабля при клике и касании
   let dragState = { active: false, moved: false, startX: 0, startY: 0, origTx: 0, origTy: 0 };
 
   function handleMapObjectSelection(target) {
@@ -1407,9 +1600,9 @@
     const chestEl = target.closest(".chest-node");
     if (chestEl) {
       state.chests = state.chests.filter(c => c.id !== chestEl.dataset.chest);
-      const mult = hasRelic("depth_prism") ? 1.45 : 1.0;
-      const coins = Math.round((45 + Math.random() * 45) * mult);
-      const pearls = Math.round((6 + Math.random() * 6) * mult);
+      const mult = hasRelic("depth_prism") ? 1.25 : 1.0;
+      const coins = Math.round((30 + Math.random() * 30) * mult);
+      const pearls = Math.round((3 + Math.random() * 4) * mult);
       gainRes({ coins, pearls });
       playTone(690, 0.25, "triangle", 0.06);
       toast(`Сундук открыт: +${coins} 🪙, +${pearls} 🦪!`, "#ffd166");
@@ -1564,9 +1757,15 @@
     toast("Игра сброшена к началу!");
   });
 
+  // Сохранение при уходе со вкладки или закрытии страницы для честного фонового расчёта
+  window.addEventListener("pagehide", saveState);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) saveState();
+  });
+
   let lastTs = performance.now();
   let saveTimer = 0;
-  let eventSpawnTimer = 18;
+  let eventSpawnTimer = 24;
   let totalTime = 0;
 
   function tick(now) {
@@ -1578,14 +1777,14 @@
     const rates = calcRates();
     Object.entries(rates).forEach(([k, v]) => state.res[k] = (state.res[k] || 0) + v * dt);
 
-    state.timeOfDay = (state.timeOfDay + dt * 0.008) % 1;
+    state.timeOfDay = (state.timeOfDay + dt * 0.006) % 1;
 
     state.weatherTimer -= dt;
     if (state.weatherTimer <= 0) {
       const prevWeather = state.weather;
       const next = WEATHER_TYPES[Math.floor(Math.random() * WEATHER_TYPES.length)];
       state.weather = next.id;
-      state.weatherTimer = 32 + Math.random() * 25;
+      state.weatherTimer = 38 + Math.random() * 28;
       if (!state.atlas.weathers.includes(next.id)) state.atlas.weathers.push(next.id);
       toast(`Погода изменилась: ${next.icon} ${next.name}`);
       if (prevWeather === "storm" && next.id !== "storm") {
@@ -1629,9 +1828,9 @@
         } else {
           ship.isRecon = false;
           const destMarketLvl = state.islands[b.id]?.buildings?.market || 0;
-          const portBonus = 1 + destMarketLvl * 0.12;
-          const rewardCoins = Math.round((34 + Math.random() * 24) * sc.cargoMult * portBonus);
-          const rewardSpec = Math.round((15 + Math.random() * 12) * sc.cargoMult * portBonus);
+          const portBonus = 1 + destMarketLvl * 0.1;
+          const rewardCoins = Math.round((22 + Math.random() * 16) * sc.cargoMult * portBonus);
+          const rewardSpec = Math.round((8 + Math.random() * 7) * sc.cargoMult * portBonus);
           const specMeta = RES_META[b.specialty];
           gainRes({ coins: rewardCoins, [b.specialty]: rewardSpec });
           playTone(540, 0.2, "triangle", 0.05);
@@ -1647,7 +1846,7 @@
 
     eventSpawnTimer -= dt;
     if (eventSpawnTimer <= 0) {
-      eventSpawnTimer = 28 + Math.random() * 20;
+      eventSpawnTimer = 34 + Math.random() * 24;
       spawnSeaEvent();
     }
 
@@ -1668,6 +1867,12 @@
   initStaticScene();
   spawnSeaEvent();
   renderAll();
+  if (offlineReport && Object.keys(offlineReport.gained).length > 0) {
+    toast(
+      `⏳ За ${formatDurationShort(offlineReport.seconds)} в отпуске добыто (65%): ${formatResList(offlineReport.gained)}`,
+      "#6ee7a8"
+    );
+  }
   requestAnimationFrame(tick);
 })();
 </script>
