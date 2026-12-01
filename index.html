@@ -1289,69 +1289,34 @@
     });
   }
 
-  const markerPool = [];
-  function getMarkerEl(idx) {
-    if (!markerPool[idx]) {
-      const el = document.createElement("button");
-      el.type = "button";
-      el.className = "map-marker-html";
-      labelsOverlay.appendChild(el);
-      markerPool[idx] = el;
-    }
-    return markerPool[idx];
-  }
-
-  function syncMarkersOverlay(t) {
-    if (!labelsOverlay) return;
-    let mIdx = 0;
-
-    state.chests.forEach(c => {
-      const el = getMarkerEl(mIdx++);
-      const bob = Math.sin(t * 3 + c.x) * 2;
-      const pos = worldToScreenCss(c.x, c.y + bob);
-      el.className = "map-marker-html chest";
-      el.style.left = `${pos.x.toFixed(1)}px`;
-      el.style.top = `${pos.y.toFixed(1)}px`;
-      el.style.display = "flex";
-      el.textContent = "🧰";
-      el.title = "Трофейный сундук — нажмите, чтобы открыть";
-      el.onclick = (e) => {
-        e.stopPropagation();
-        handleCanvasClick(e.clientX, e.clientY);
-      };
-    });
-
-    state.seaEvents.forEach(ev => {
-      const el = getMarkerEl(mIdx++);
-      const bob = Math.sin(t * 2.5 + ev.y) * 2.5;
-      const pos = worldToScreenCss(ev.x, ev.y + bob);
-      const icon = ev.kind === "bottle" ? "🍾" : ev.kind === "merchant" ? "⛵" : "🐋";
-      el.className = "map-marker-html";
-      el.style.left = `${pos.x.toFixed(1)}px`;
-      el.style.top = `${pos.y.toFixed(1)}px`;
-      el.style.display = "flex";
-      el.textContent = icon;
-      el.title = "Морское событие — нажмите для взаимодействия";
-      el.onclick = (e) => {
-        e.stopPropagation();
-        openSeaEventModal(ev);
-      };
-    });
-
-    for (let i = mIdx; i < markerPool.length; i++) {
-      markerPool[i].style.display = "none";
-    }
+  function drawMapBadge(cx, cy, symbol, bgColor = "#fff6e3", borderColor = "#3d1d07") {
+    const x = Math.round(cx);
+    const y = Math.round(cy);
+    const w = 18;
+    const h = 16;
+    pxRect(x - w / 2 - 1, y - h / 2 - 1, w + 2, h + 2, borderColor);
+    pxRect(x - w / 2, y - h / 2, w, h, bgColor);
+    pxRect(x - w / 2 + 1, y - h / 2 + 1, w - 2, 1, "#ffffff");
+    ctx.font = "10px 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(symbol, x, y + 0.5);
   }
 
   function drawChestsAndEvents(t) {
-    // Кольца ряби на воде под сундуками и событиями (сами значки рендерятся чётким HTML-слоем)
     state.chests.forEach(c => {
+      const bob = Math.round(Math.sin(t * 3 + c.x) * 2);
       const pulse = 11 + Math.sin(t * 3 + c.x) * 2;
-      pxEllipseOutline(c.x, c.y + 4, pulse, pulse * 0.65, "rgba(255, 224, 120, 0.75)", true, t * 2);
+      pxEllipseOutline(c.x, c.y + 4, pulse, pulse * 0.65, "rgba(255, 224, 120, 0.78)", true, t * 2);
+      drawMapBadge(c.x, c.y + bob, "🧰", "#ffe8a3", "#5c2d06");
     });
+
     state.seaEvents.forEach(ev => {
+      const bob = Math.round(Math.sin(t * 2.5 + ev.y) * 2);
       const pulse = 13 + Math.sin(t * 2.5 + ev.y) * 2;
-      pxEllipseOutline(ev.x, ev.y + 5, pulse, pulse * 0.65, "rgba(155, 250, 242, 0.78)", true, t * 1.8);
+      pxEllipseOutline(ev.x, ev.y + 5, pulse, pulse * 0.65, "rgba(155, 250, 242, 0.82)", true, t * 1.8);
+      const icon = ev.kind === "bottle" ? "🍾" : ev.kind === "merchant" ? "⛵" : "🐋";
+      drawMapBadge(ev.x, ev.y + bob, icon, "#fff6e3", "#3d1d07");
     });
   }
 
@@ -1539,25 +1504,22 @@
       ctx.fillRect(px + 1, py, 2, 1);
     });
 
-    // Пиксельный шум, точечные блики и короткие горизонтальные штрихи по воде (как в Stardew Valley)
-    const drift = Math.round(Math.sin(t * 1.2) * 3);
+    // Пиксельный шум, точечные блики и горизонтальные штрихи, жёстко привязанные к карте
     for (let i = 0; i < 240; i++) {
       const h1 = hash2(i, 17);
       const h2 = hash2(i, 73);
-      const bx = Math.round(h1 * 1360) + 20 + (i % 2 === 0 ? drift : -drift);
-      const by = Math.round(h2 * 820) + 20;
+      const bx = Math.round(h1 * (WORLD_W - 40)) + 20;
+      const bobY = Math.round(Math.sin(t * 1.6 + i) * 1);
+      const by = Math.round(h2 * (WORLD_H - 40)) + 20 + bobY;
 
       if (i % 5 === 0) {
-        // Короткий горизонтальный блик (3-7 px)
         const len = 3 + (i % 5);
         ctx.fillStyle = pxBright;
         ctx.fillRect(bx, by, len, 2);
       } else if (i % 2 === 0) {
-        // Одиночный или двойной яркий пиксель
         ctx.fillStyle = pxSoftLight;
         ctx.fillRect(bx, by, 2, 2);
       } else {
-        // Тёмно-бирюзовый пиксель глубины/ряби
         ctx.fillStyle = pxSoftDark;
         ctx.fillRect(bx, by, 2, 2);
       }
@@ -2223,7 +2185,6 @@
 
   function renderAll() {
     syncIslandLabels();
-    syncMarkersOverlay(totalTime);
     renderTopBar();
     updateEnvironmentVisuals();
     applyCamera();
