@@ -1,2330 +1,1373 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Карманный архипелаг — игра</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <style>
-    :root {
-      --bg-ocean-top: #1d6f8a;
-      --bg-ocean-bottom: #0d364b;
-      --glass-bg: rgba(11, 24, 36, 0.76);
-      --glass-border: rgba(255, 255, 255, 0.14);
-      --accent-gold: #f59e0b;
-      --accent-mint: #34d399;
-      --accent-sky: #38bdf8;
-    }
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Карманный архипелаг — Полное издание</title>
+<style>
+  :root {
+    --bg-deep: #071926;
+    --panel: rgba(11, 31, 46, 0.88);
+    --panel-border: rgba(145, 212, 232, 0.24);
+    --text-main: #eef7fb;
+    --text-muted: #93b7c8;
+    --accent: #4ad0c8;
+    --gold: #f5c25b;
+    --danger: #ff7a6b;
+    --success: #6ee7a8;
+    --glass: blur(12px);
+  }
+  * { box-sizing: border-box; user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg-deep);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    color: var(--text-main);
+  }
+  #app {
+    position: relative; width: 100vw; height: 100vh;
+    display: flex; flex-direction: column;
+  }
+  #sea-canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    display: block; cursor: grab;
+  }
+  #sea-canvas:active { cursor: grabbing; }
 
-    * {
-      box-sizing: border-box;
-      user-select: none;
-      -webkit-tap-highlight-color: transparent;
-    }
+  /* Верхняя панель */
+  .top-bar {
+    position: relative; z-index: 10;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 12px 16px;
+    background: linear-gradient(180deg, rgba(6, 20, 32, 0.92), rgba(6, 20, 32, 0.55));
+    border-bottom: 1px solid var(--panel-border);
+    backdrop-filter: var(--glass);
+  }
+  .resources {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  }
+  .res-pill {
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 11px; border-radius: 999px;
+    background: rgba(18, 49, 71, 0.8);
+    border: 1px solid rgba(145, 212, 232, 0.2);
+    font-size: 13px; font-weight: 600;
+  }
+  .res-pill span.rate {
+    font-size: 11px; color: var(--success); font-weight: 500;
+  }
+  .controls-top {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .badge-env {
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 999px;
+    background: rgba(20, 56, 80, 0.85);
+    border: 1px solid var(--panel-border);
+    font-size: 12px; font-weight: 600;
+  }
+  .btn {
+    border: 1px solid var(--panel-border);
+    background: rgba(22, 60, 86, 0.85);
+    color: var(--text-main);
+    padding: 6px 12px; border-radius: 10px;
+    font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: 0.18s ease;
+  }
+  .btn:hover:not(:disabled) {
+    background: rgba(45, 110, 146, 0.95);
+    border-color: var(--accent);
+    transform: translateY(-1px);
+  }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn.active {
+    background: var(--accent); color: #05222c; border-color: var(--accent);
+  }
+  .btn.gold {
+    background: linear-gradient(135deg, #f6c453, #e59a24);
+    color: #241400; border-color: #ffd97d;
+  }
 
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      background: #091d2b;
-      color: #f1f5f9;
-    }
+  /* Нижняя навигация и боковые панели */
+  .side-panel {
+    position: absolute; top: 68px; right: 16px; bottom: 72px;
+    width: 360px; max-width: calc(100vw - 32px);
+    z-index: 12; display: flex; flex-direction: column;
+    background: var(--panel); border: 1px solid var(--panel-border);
+    border-radius: 18px; backdrop-filter: var(--glass);
+    box-shadow: 0 18px 45px rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+  }
+  .panel-header {
+    padding: 14px 16px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--panel-border);
+    background: rgba(15, 43, 63, 0.65);
+  }
+  .panel-header h2 { margin: 0; font-size: 16px; }
+  .panel-body {
+    padding: 14px 16px; overflow-y: auto; flex: 1;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .card {
+    background: rgba(16, 46, 68, 0.72);
+    border: 1px solid rgba(145, 212, 232, 0.16);
+    border-radius: 14px; padding: 12px;
+  }
+  .card h3 { margin: 0 0 6px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
+  .card p { margin: 0 0 8px; font-size: 12px; color: var(--text-muted); line-height: 1.45; }
+  .cost-row {
+    display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; font-size: 11px;
+  }
+  .cost-tag {
+    padding: 3px 7px; border-radius: 6px;
+    background: rgba(8, 25, 38, 0.75); border: 1px solid rgba(255,255,255,0.08);
+  }
+  .cost-tag.ok { color: var(--success); }
+  .cost-tag.no { color: var(--danger); }
 
-    .glass-panel {
-      background: var(--glass-bg);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border: 1px solid var(--glass-border);
-      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.09);
-    }
+  /* Нижний док */
+  .bottom-dock {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 12; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
+    padding: 8px 12px; border-radius: 16px;
+    background: var(--panel); border: 1px solid var(--panel-border);
+    backdrop-filter: var(--glass);
+  }
 
-    .tactile-btn {
-      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.14s ease, background-color 0.16s ease, border-color 0.16s ease;
-    }
-    .tactile-btn:hover:not(:disabled) {
-      transform: translateY(-1px);
-      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28);
-    }
-    .tactile-btn:active:not(:disabled) {
-      transform: translateY(1px) scale(0.985);
-    }
-    .tactile-btn:disabled {
-      opacity: 0.42;
-      cursor: not-allowed;
-    }
+  /* Лог событий и уведомления */
+  .toast-stack {
+    position: absolute; bottom: 74px; left: 16px; z-index: 15;
+    display: flex; flex-direction: column; gap: 6px; max-width: 310px;
+    pointer-events: none;
+  }
+  .toast {
+    padding: 9px 12px; border-radius: 12px;
+    background: rgba(10, 32, 48, 0.92);
+    border-left: 3px solid var(--accent);
+    border-top: 1px solid var(--panel-border);
+    border-right: 1px solid var(--panel-border);
+    border-bottom: 1px solid var(--panel-border);
+    font-size: 12px; box-shadow: 0 8px 20px rgba(0,0,0,0.35);
+    animation: slideIn 0.25s ease;
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
 
-    @keyframes floatSlow {
-      0%, 100% { transform: translateY(0px); }
-      50% { transform: translateY(-5px); }
-    }
+  /* Модальное окно морских встреч */
+  .modal-backdrop {
+    position: absolute; inset: 0; z-index: 30;
+    background: rgba(3, 12, 20, 0.72);
+    display: none; align-items: center; justify-content: center;
+    padding: 16px; backdrop-filter: blur(6px);
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
+    width: 420px; max-width: 100%;
+    background: #0d283b; border: 1px solid var(--accent);
+    border-radius: 18px; padding: 18px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+  }
+  .modal-card h2 { margin: 0 0 8px; font-size: 18px; }
+  .modal-card p { margin: 0 0 14px; font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+  .modal-actions { display: flex; flex-direction: column; gap: 8px; }
 
-    @keyframes pulseRing {
-      0% { transform: scale(0.92); opacity: 0.85; }
-      70% { transform: scale(1.24); opacity: 0; }
-      100% { transform: scale(1.24); opacity: 0; }
-    }
+  /* Сетка Атласа и Витрины */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .atlas-item {
+    padding: 9px; border-radius: 12px;
+    background: rgba(10, 30, 45, 0.8);
+    border: 1px solid rgba(145, 212, 232, 0.16);
+    font-size: 11px;
+  }
+  .atlas-item.locked { opacity: 0.48; filter: grayscale(0.8); }
+  .swatch-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+  .swatch {
+    width: 24px; height: 24px; border-radius: 50%; cursor: pointer;
+    border: 2px solid transparent; transition: 0.15s;
+  }
+  .swatch.active { border-color: #fff; transform: scale(1.12); }
 
-    @keyframes popupRise {
-      0% { opacity: 0; transform: translate(-50%, 6px) scale(0.9); }
-      18% { opacity: 1; transform: translate(-50%, -6px) scale(1.03); }
-      80% { opacity: 1; transform: translate(-50%, -26px) scale(1); }
-      100% { opacity: 0; transform: translate(-50%, -38px) scale(0.96); }
-    }
-
-    @keyframes microShake {
-      0%, 100% { transform: translate(0, 0) rotate(0deg); }
-      20% { transform: translate(-3px, 2px) rotate(-0.35deg); }
-      45% { transform: translate(3px, -2px) rotate(0.35deg); }
-      70% { transform: translate(-2px, -1px) rotate(-0.15deg); }
-      85% { transform: translate(2px, 1px) rotate(0.15deg); }
-    }
-
-    @keyframes driftCloud {
-      0% { transform: translateX(-160px); }
-      100% { transform: translateX(1320px); }
-    }
-
-    @keyframes waveShiftA {
-      0%, 100% { transform: translateX(0px) translateY(0px); }
-      50% { transform: translateX(-28px) translateY(3px); }
-    }
-
-    @keyframes waveShiftB {
-      0%, 100% { transform: translateX(-20px) translateY(2px); }
-      50% { transform: translateX(24px) translateY(-3px); }
-    }
-
-    @keyframes swayLeaf {
-      0%, 100% { transform: rotate(-2.2deg); }
-      50% { transform: rotate(2.5deg); }
-    }
-
-    @keyframes beaconSweep {
-      0%, 100% { opacity: 0.48; }
-      50% { opacity: 0.82; }
-    }
-
-    .anim-float-slow { animation: floatSlow 3.6s ease-in-out infinite; }
-    .anim-pulse-ring { animation: pulseRing 2.2s infinite; transform-box: fill-box; transform-origin: center; }
-    .anim-popup { animation: popupRise 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-    .anim-shake { animation: microShake 0.28s ease-in-out; }
-    .anim-sway { animation: swayLeaf 3.4s ease-in-out infinite; transform-box: fill-box; transform-origin: bottom center; }
-    .anim-beacon { animation: beaconSweep 3s ease-in-out infinite; }
-
-    /* Custom subtle scrollbar for inspector */
-    .custom-scroll::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-    .custom-scroll::-webkit-scrollbar-track {
-      background: rgba(15, 23, 42, 0.35);
-      border-radius: 999px;
-    }
-    .custom-scroll::-webkit-scrollbar-thumb {
-      background: rgba(148, 163, 184, 0.35);
-      border-radius: 999px;
-    }
-    .custom-scroll::-webkit-scrollbar-thumb:hover {
-      background: rgba(148, 163, 184, 0.55);
-    }
-  </style>
+  /* SVG анимации */
+  @keyframes waveFloat {
+    0%, 100% { transform: translateX(0px); }
+    50% { transform: translateX(12px); }
+  }
+  @keyframes treeSway {
+    0%, 100% { transform: rotate(-2deg); }
+    50% { transform: rotate(2.5deg); }
+  }
+  @keyframes beamSweep {
+    0% { transform: rotate(-22deg); }
+    50% { transform: rotate(22deg); }
+    100% { transform: rotate(-22deg); }
+  }
+  @keyframes pulseRing {
+    0% { r: 8; opacity: 0.9; }
+    100% { r: 24; opacity: 0; }
+  }
+  @keyframes rainFall {
+    0% { transform: translate(0, 0); }
+    100% { transform: translate(-28px, 60px); }
+  }
+  .wave-anim { animation: waveFloat 6s ease-in-out infinite; }
+  .palm-sway { transform-box: fill-box; transform-origin: bottom center; animation: treeSway 4.5s ease-in-out infinite; }
+  .lighthouse-beam { transform-box: fill-box; transform-origin: 0% 50%; animation: beamSweep 7s ease-in-out infinite; }
+  .event-pulse { animation: pulseRing 2s ease-out infinite; }
+  .rain-layer { animation: rainFall 0.65s linear infinite; }
+</style>
 </head>
-<body class="relative flex flex-col w-screen h-screen overflow-hidden select-none">
-
-  <!-- TOP HUD -->
-  <header id="top-hud" class="relative z-30 flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5 sm:py-2.5 glass-panel border-b border-white/10">
-    <!-- Brand & Reputation -->
-    <div class="flex items-center gap-2.5">
-      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400/25 to-sky-400/25 border border-amber-300/35 flex items-center justify-center shrink-0">
-        <!-- Compass SVG icon -->
-        <svg viewBox="0 0 28 28" class="w-5 h-5" fill="none">
-          <circle cx="14" cy="14" r="11" stroke="#fbbf24" stroke-width="1.8" />
-          <polygon points="14,5 16.6,14 14,12.5 11.4,14" fill="#38bdf8" />
-          <polygon points="14,23 11.4,14 14,15.5 16.6,14" fill="#f87171" />
-          <circle cx="14" cy="14" r="2" fill="#fef3c7" />
-        </svg>
-      </div>
-      <div class="leading-tight">
-        <div class="flex items-center gap-2">
-          <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white">Карманный архипелаг</h1>
-          <span id="hud-rep-badge" class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-400/15 text-amber-300 border border-amber-300/25">
-            Репутация: <span id="hud-rep">0</span>
-          </span>
-        </div>
-        <p id="hud-status-line" class="text-[11px] text-sky-200/75 truncate max-w-[200px] sm:max-w-xs">Автосохранение активно</p>
-      </div>
-    </div>
-
-    <!-- Resource Counters -->
-    <div class="flex items-center gap-1.5 sm:gap-2.5 flex-wrap justify-center">
-      <!-- Wood -->
-      <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-900/65 border border-emerald-400/20" title="Дерево (доход в минуту и запас)">
-        <svg viewBox="0 0 24 24" class="w-4 h-4 shrink-0">
-          <path d="M12 3L5.5 12.5H9.5L4.5 19.5H19.5L14.5 12.5H18.5L12 3Z" fill="#34d399" />
-          <rect x="10.6" y="19.5" width="2.8" height="3" rx="0.8" fill="#a16207" />
-        </svg>
-        <div class="leading-none">
-          <div id="res-wood" class="text-xs sm:text-sm font-bold text-emerald-200 tabular-nums">120</div>
-          <div id="rate-wood" class="text-[10px] text-emerald-400/85 tabular-nums">+12/м</div>
-        </div>
-      </div>
-
-      <!-- Stone -->
-      <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-900/65 border border-slate-400/25" title="Камень">
-        <svg viewBox="0 0 24 24" class="w-4 h-4 shrink-0">
-          <polygon points="5,19 3.5,12 9.5,6 17.5,7.5 20.5,14.5 16,19.5" fill="#cbd5e1" />
-          <polygon points="9.5,6 17.5,7.5 14,13 7,12" fill="#e2e8f0" />
-          <polygon points="14,13 20.5,14.5 16,19.5 11.5,18.5" fill="#64748b" />
-        </svg>
-        <div class="leading-none">
-          <div id="res-stone" class="text-xs sm:text-sm font-bold text-slate-100 tabular-nums">95</div>
-          <div id="rate-stone" class="text-[10px] text-slate-300/80 tabular-nums">+9/м</div>
-        </div>
-      </div>
-
-      <!-- Gold -->
-      <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-900/65 border border-amber-400/25" title="Золото">
-        <svg viewBox="0 0 24 24" class="w-4 h-4 shrink-0">
-          <circle cx="12" cy="12" r="8.5" fill="#f59e0b" />
-          <circle cx="12" cy="12" r="6" fill="#fbbf24" />
-          <path d="M12 8.2V15.8M9.8 10.2C9.8 9.2 10.8 8.7 12 8.7C13.2 8.7 14.2 9.2 14.2 10.2C14.2 11.6 9.8 11.8 9.8 13.8C9.8 14.8 10.8 15.3 12 15.3C13.2 15.3 14.2 14.8 14.2 13.8" stroke="#92400e" stroke-width="1.6" stroke-linecap="round" fill="none" />
-        </svg>
-        <div class="leading-none">
-          <div id="res-gold" class="text-xs sm:text-sm font-bold text-amber-200 tabular-nums">80</div>
-          <div id="rate-gold" class="text-[10px] text-amber-300/85 tabular-nums">+6/м</div>
-        </div>
-      </div>
-
-      <!-- Research -->
-      <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-900/65 border border-sky-400/25" title="Исследования (открывают улучшения и разгадывают тайны островов)">
-        <svg viewBox="0 0 24 24" class="w-4 h-4 shrink-0">
-          <polygon points="12,3 19,12 12,21 5,12" fill="#38bdf8" />
-          <polygon points="12,3 19,12 12,12" fill="#7dd3fc" />
-          <circle cx="12" cy="12" r="2.2" fill="#e0f2fe" />
-        </svg>
-        <div class="leading-none">
-          <div id="res-research" class="text-xs sm:text-sm font-bold text-sky-200 tabular-nums">25</div>
-          <div id="rate-research" class="text-[10px] text-sky-300/85 tabular-nums">+2/м</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Day/Night Clock + Controls -->
-    <div class="flex items-center gap-1.5 sm:gap-2">
-      <!-- Time & Phase -->
-      <button id="btn-cycle-speed" class="tactile-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900/70 hover:bg-slate-800/80 border border-white/15 text-xs font-medium" title="Переключить скорость течения времени">
-        <span id="phase-icon" class="text-sm leading-none">☀️</span>
-        <span id="phase-label" class="hidden sm:inline text-slate-100">День</span>
-        <span id="speed-badge" class="px-1.5 py-0.5 rounded-md bg-sky-500/20 text-sky-300 font-bold text-[10px]">1x</span>
-      </button>
-
-      <!-- Sound Toggle -->
-      <button id="btn-sound" class="tactile-btn p-2 rounded-xl bg-slate-900/70 hover:bg-slate-800/80 border border-white/15 text-slate-200" title="Звуковые эффекты (вкл/выкл)">
-        <svg id="sound-on-icon" viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" opacity="0.25" />
-          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-        </svg>
-        <svg id="sound-off-icon" viewBox="0 0 24 24" class="w-4 h-4 hidden text-rose-300" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" opacity="0.2" />
-          <line x1="23" y1="9" x2="17" y2="15" />
-          <line x1="17" y1="9" x2="23" y2="15" />
-        </svg>
-      </button>
-
-      <!-- Reset Button -->
-      <button id="btn-reset" class="tactile-btn px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-200 text-xs font-semibold" title="Начать архипелаг заново">
-        Сброс
-      </button>
-    </div>
-  </header>
-
-  <!-- MAIN WORKSPACE -->
-  <main class="relative flex-1 flex flex-col lg:flex-row overflow-hidden">
-    <!-- INTERACTIVE ARCHIPELAGO VIEWPORT -->
-    <section id="map-viewport" class="relative flex-1 overflow-hidden cursor-grab active:cursor-grabbing">
-      <!-- Dynamic Sky / Ocean Backdrop Gradient Overlay -->
-      <div id="atmosphere-overlay" class="pointer-events-none absolute inset-0 z-10 transition-colors duration-1000"></div>
-
-      <!-- SVG Archipelago Stage -->
-      <svg id="archipelago-svg" viewBox="0 0 1200 760" preserveAspectRatio="xMidYMid slice" class="w-full h-full block">
-        <defs>
-          <!-- Ocean Gradient -->
-          <linearGradient id="oceanGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop id="oceanStop1" offset="0%" stop-color="#1b7492" />
-            <stop id="oceanStop2" offset="55%" stop-color="#114b66" />
-            <stop id="oceanStop3" offset="100%" stop-color="#0a293c" />
-          </linearGradient>
-
-          <!-- Shallows Radial -->
-          <radialGradient id="shallowGrad" cx="50%" cy="50%" r="55%">
-            <stop offset="0%" stop-color="#5eead4" stop-opacity="0.45" />
-            <stop offset="65%" stop-color="#2dd4bf" stop-opacity="0.18" />
-            <stop offset="100%" stop-color="#14b8a6" stop-opacity="0" />
-          </radialGradient>
-
-          <!-- Sand Gradient -->
-          <radialGradient id="sandGrad" cx="45%" cy="40%" r="60%">
-            <stop offset="0%" stop-color="#fde68a" />
-            <stop offset="70%" stop-color="#fcd34d" />
-            <stop offset="100%" stop-color="#d97706" />
-          </radialGradient>
-
-          <!-- Lush Grass Gradient -->
-          <linearGradient id="grassLush" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#4ade80" />
-            <stop offset="60%" stop-color="#16a34a" />
-            <stop offset="100%" stop-color="#15803d" />
-          </linearGradient>
-
-          <!-- Basalt / Volcanic Earth Gradient -->
-          <linearGradient id="rockDark" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stop-color="#64748b" />
-            <stop offset="55%" stop-color="#334155" />
-            <stop offset="100%" stop-color="#1e293b" />
-          </linearGradient>
-
-          <!-- Fog Cloud Gradient -->
-          <radialGradient id="fogGrad" cx="45%" cy="40%" r="65%">
-            <stop offset="0%" stop-color="#e2e8f0" stop-opacity="0.94" />
-            <stop offset="65%" stop-color="#94a3b8" stop-opacity="0.82" />
-            <stop offset="100%" stop-color="#475569" stop-opacity="0.0" />
-          </radialGradient>
-
-          <!-- Lighthouse Beam Gradient -->
-          <linearGradient id="beaconGrad" x1="0%" y1="50%" x2="100%" y2="50%">
-            <stop offset="0%" stop-color="#fef08a" stop-opacity="0.72" />
-            <stop offset="65%" stop-color="#fde047" stop-opacity="0.22" />
-            <stop offset="100%" stop-color="#fde047" stop-opacity="0" />
-          </linearGradient>
-
-          <!-- Roof Terracotta -->
-          <linearGradient id="roofRed" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#fb7185" />
-            <stop offset="100%" stop-color="#be123c" />
-          </linearGradient>
-
-          <!-- Roof Sapphire -->
-          <linearGradient id="roofBlue" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#38bdf8" />
-            <stop offset="100%" stop-color="#0369a1" />
-          </linearGradient>
-
-          <!-- Soft Drop Shadow -->
-          <filter id="islandShadow" x="-20%" y="-20%" width="145%" height="150%">
-            <feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#04121c" flood-opacity="0.45" />
-          </filter>
-
-          <!-- Glow Filter -->
-          <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
-            <feGaussianBlur stdDeviation="4" result="blur" />
-            <feComposite in="SourceGraphic" in2="blur" operator="over" />
-          </filter>
-        </defs>
-
-        <!-- Ocean Background -->
-        <rect x="-400" y="-300" width="2000" height="1400" fill="url(#oceanGrad)" />
-
-        <!-- Camera Pan/Zoom Root -->
-        <g id="camera-root" transform="translate(0,0) scale(1)">
-          <!-- Animated Wave Ripples & Sea Routes Layer -->
-          <g id="layer-waves"></g>
-          <g id="layer-routes"></g>
-
-          <!-- Islands & Fog Layer -->
-          <g id="layer-islands"></g>
-
-          <!-- Active Ships Layer -->
-          <g id="layer-ships"></g>
-
-          <!-- Drifting Clouds & Seabirds Layer -->
-          <g id="layer-atmosphere"></g>
-        </g>
-      </svg>
-
-      <!-- Floating Resource Popups Container -->
-      <div id="popups-layer" class="pointer-events-none absolute inset-0 z-20 overflow-hidden"></div>
-
-      <!-- Map Quick Zoom / Reset & Legend Pill (Top-Left of Map) -->
-      <div class="absolute top-3 left-3 z-20 flex flex-col gap-2">
-        <div class="flex items-center gap-1 p-1 rounded-xl glass-panel">
-          <button id="btn-zoom-in" class="tactile-btn w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-sm font-bold" title="Приблизить">+</button>
-          <button id="btn-zoom-reset" class="tactile-btn px-2 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-[11px] font-semibold text-sky-200" title="Сбросить вид">100%</button>
-          <button id="btn-zoom-out" class="tactile-btn w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-sm font-bold" title="Отдалить">−</button>
-        </div>
-        <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl glass-panel text-[11px] text-slate-200/90">
-          <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
-          <span>Кликните на остров или туман</span>
-        </div>
-      </div>
-
-      <!-- Toast Notification Banner (Bottom-Left of Map on Desktop) -->
-      <div id="toast-box" class="pointer-events-none hidden sm:flex items-center gap-2.5 px-3.5 py-2 rounded-2xl glass-panel border border-sky-300/25 text-xs text-sky-100 max-w-sm transition-all duration-300 opacity-0 translate-y-2 absolute bottom-3 left-3 z-20">
-        <span class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
-        <span id="toast-text">Добро пожаловать в архипелаг!</span>
-      </div>
-    </section>
-
-    <!-- INSPECTOR & TABS PANEL (Right on Desktop, Bottom Sheet on Mobile) -->
-    <aside id="inspector-panel" class="relative z-30 w-full lg:w-[430px] xl:w-[460px] h-[52vh] lg:h-full flex flex-col glass-panel border-t lg:border-t-0 lg:border-l border-white/12">
-      <!-- Panel Mode Switcher -->
-      <div class="grid grid-cols-3 gap-1 p-2 border-b border-white/10 bg-slate-950/35 shrink-0">
-        <button data-tab="island" class="tab-btn tactile-btn py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 bg-sky-500/25 text-sky-200 border border-sky-400/35">
-          <span>🏝️</span>
-          <span>Остров</span>
-        </button>
-        <button data-tab="expeditions" class="tab-btn tactile-btn py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 text-slate-300 hover:bg-white/5 border border-transparent">
-          <span>⛵</span>
-          <span>Флот</span>
-          <span id="badge-ships" class="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-400/20 text-amber-300">0/2</span>
-        </button>
-        <button data-tab="contracts" class="tab-btn tactile-btn py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 text-slate-300 hover:bg-white/5 border border-transparent">
-          <span>📜</span>
-          <span>Задачи</span>
-          <span id="badge-contracts" class="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-400/20 text-emerald-300">0</span>
-        </button>
-      </div>
-
-      <!-- Scrollable Tab Content -->
-      <div id="inspector-content" class="flex-1 overflow-y-auto custom-scroll p-3.5 sm:p-4 space-y-3.5">
-        <!-- Populated dynamically by JS -->
-      </div>
-    </aside>
-  </main>
-
-  <!-- Custom Reset Confirmation Modal (No browser confirm/alert) -->
-  <div id="reset-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
-    <div class="w-full max-w-sm rounded-2xl glass-panel border border-rose-400/30 p-5 space-y-4">
-      <div class="flex items-start gap-3">
-        <div class="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-400/30 flex items-center justify-center text-lg shrink-0">⚠️</div>
-        <div>
-          <h3 class="text-base font-bold text-white">Начать архипелаг заново?</h3>
-          <p class="text-xs text-slate-300 mt-1 leading-relaxed">
-            Весь прогресс островов, построек, флота и исследований будет сброшен. Действие нельзя отменить.
-          </p>
-        </div>
-      </div>
-      <div class="flex justify-end gap-2 pt-1">
-        <button id="btn-cancel-reset" class="tactile-btn px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-slate-200">
-          Отмена
-        </button>
-        <button id="btn-confirm-reset" class="tactile-btn px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-xs font-bold text-white">
-          Сбросить прогресс
-        </button>
-      </div>
+<body>
+<div id="app">
+  <!-- Верхняя панель ресурсов и среды -->
+  <div class="top-bar">
+    <div class="resources" id="res-bar"></div>
+    <div class="controls-top">
+      <div class="badge-env" id="time-badge">☀️ День</div>
+      <div class="badge-env" id="weather-badge">🌤️ Ясно</div>
+      <button class="btn active" data-speed="1">1x</button>
+      <button class="btn" data-speed="2">2x</button>
+      <button class="btn" data-speed="4">4x</button>
+      <button class="btn" id="sound-btn" title="Звуки моря и ветра">🔊 Звук</button>
     </div>
   </div>
 
-  <script>
-    /**
-     * ============================================================================
-     * КАРМАННЫЙ АРХИПЕЛАГ — Самодостаточная браузерная игра
-     * ============================================================================
-     * Архитектура:
-     * 1. SOUND ENGINE: синтезатор звуков на Web Audio API (клики, постройка,
-     *    отплытие, открытие острова, выполнение контракта) с безопасным фоллбэком.
-     * 2. WORLD DATA: 6 уникальных островов с координатами, базовой экономикой,
-     *    туманом войны, секретами/чудесами и постройками со взаимными синергиями.
-     * 3. GAME STATE & PERSISTENCE: автосохранение в localStorage, цикл дня/ночи
-     *    (утро, день, закат, звёздная ночь), скорость 1x / 2x / 4x.
-     * 4. ECONOMY & SYNERGIES: расчёт пассивного дохода в минуту с учётом
-     *    смежности, уровня маяка, ночных/дневных бонусов и репутации.
-     * 5. EXPEDITIONS & CONTRACTS: отправка кораблей между островами или в туман,
-     *    динамические контракты на доставку, исследования и постройки.
-     * 6. SVG VECTOR RENDERER: многослойная векторная графика островов, волн,
-     *    маяка с лучом света, кораблей, облаков, чаек и всплывающих чисел.
-     * ============================================================================
-     */
+  <!-- Основная векторная карта -->
+  <svg id="sea-canvas" viewBox="0 0 1400 860" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <radialGradient id="oceanDay" cx="50%" cy="45%" r="70%">
+        <stop offset="0%" stop-color="#146b8c" />
+        <stop offset="55%" stop-color="#0d4b69" />
+        <stop offset="100%" stop-color="#07283b" />
+      </radialGradient>
+      <radialGradient id="oceanSunset" cx="50%" cy="35%" r="75%">
+        <stop offset="0%" stop-color="#3c5e7a" />
+        <stop offset="55%" stop-color="#1d3552" />
+        <stop offset="100%" stop-color="#0b1829" />
+      </radialGradient>
+      <radialGradient id="oceanNight" cx="50%" cy="50%" r="75%">
+        <stop offset="0%" stop-color="#0d2a42" />
+        <stop offset="60%" stop-color="#071929" />
+        <stop offset="100%" stop-color="#030c14" />
+      </radialGradient>
+      <radialGradient id="shallowWater" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#48e5d2" stop-opacity="0.58" />
+        <stop offset="70%" stop-color="#22b5b8" stop-opacity="0.25" />
+        <stop offset="100%" stop-color="#146b8c" stop-opacity="0" />
+      </radialGradient>
+      <linearGradient id="beamGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+        <stop offset="0%" stop-color="#fff4b8" stop-opacity="0.72" />
+        <stop offset="100%" stop-color="#fff4b8" stop-opacity="0" />
+      </linearGradient>
+      <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
+        <feGaussianBlur stdDeviation="4" result="blur" />
+        <feMerge>
+          <feMergeNode in="blur" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+      <pattern id="rainPattern" width="60" height="60" patternUnits="userSpaceOnUse">
+        <line x1="18" y1="0" x2="6" y2="26" stroke="#b9e6ff" stroke-width="1.3" stroke-opacity="0.45" />
+        <line x1="48" y1="20" x2="36" y2="46" stroke="#b9e6ff" stroke-width="1.1" stroke-opacity="0.35" />
+      </pattern>
+    </defs>
 
-    const STORAGE_KEY = 'pocket_archipelago_save_v1';
+    <!-- Фон океана -->
+    <rect id="ocean-bg" x="0" y="0" width="1400" height="860" fill="url(#oceanDay)" />
 
-    // --- SOUND ENGINE (Web Audio API) ---
-    const SoundEngine = (() => {
-      let ctx = null;
-      let enabled = true;
+    <!-- Звёзды ночью -->
+    <g id="stars-layer" opacity="0"></g>
 
-      function ensureCtx() {
-        if (!enabled) return null;
-        try {
-          if (!ctx) {
-            const AudioContext = window.AudioContext || window.webkitAudioContext;
-            if (AudioContext) ctx = new AudioContext();
-          }
-          if (ctx && ctx.state === 'suspended') {
-            ctx.resume().catch(() => {});
-          }
-          return ctx;
-        } catch (err) {
-          return null;
+    <!-- Волны и коралловые тени -->
+    <g id="waves-layer" class="wave-anim"></g>
+
+    <!-- Маршруты флота -->
+    <g id="routes-layer"></g>
+
+    <!-- Острова -->
+    <g id="islands-layer"></g>
+
+    <!-- Морская фауна (рыбы, дельфины) -->
+    <g id="fauna-layer"></g>
+
+    <!-- Выброшенные на берег сундуки после шторма -->
+    <g id="chests-layer"></g>
+
+    <!-- Случайные морские события (бутылки, плот торговца, кит) -->
+    <g id="events-layer"></g>
+
+    <!-- Корабли игрока -->
+    <g id="ships-layer"></g>
+
+    <!-- Птицы и облака -->
+    <g id="sky-layer"></g>
+
+    <!-- Погодные эффекты (туман, дождь, молнии) -->
+    <g id="weather-layer" pointer-events="none">
+      <rect id="rain-rect" x="-60" y="-60" width="1520" height="980" fill="url(#rainPattern)" class="rain-layer" opacity="0" />
+      <rect id="fog-rect" x="0" y="0" width="1400" height="860" fill="#cbe3ed" opacity="0" />
+      <rect id="lightning-rect" x="0" y="0" width="1400" height="860" fill="#ffffff" opacity="0" />
+    </g>
+  </svg>
+
+  <!-- Боковая панель контекста -->
+  <div class="side-panel" id="side-panel">
+    <div class="panel-header">
+      <h2 id="panel-title">🏝️ Остров</h2>
+      <button class="btn" id="close-panel">✕</button>
+    </div>
+    <div class="panel-body" id="panel-body"></div>
+  </div>
+
+  <!-- Всплывающие уведомления -->
+  <div class="toast-stack" id="toast-stack"></div>
+
+  <!-- Нижний док вкладок -->
+  <div class="bottom-dock">
+    <button class="btn active" data-tab="island">🏝️ Остров и руины</button>
+    <button class="btn" data-tab="shipyard">⛵ Верфь и флот</button>
+    <button class="btn" data-tab="relics">🏺 Реликвии</button>
+    <button class="btn" data-tab="atlas">📖 Атлас гильдии</button>
+    <button class="btn" data-tab="contracts">📜 Контракты</button>
+    <button class="btn" id="reset-save" title="Начать заново">🔄 Сброс</button>
+  </div>
+
+  <!-- Модальное окно морских событий -->
+  <div class="modal-backdrop" id="event-modal">
+    <div class="modal-card">
+      <h2 id="modal-title">Морская встреча</h2>
+      <p id="modal-desc"></p>
+      <div class="modal-actions" id="modal-actions"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const SAVE_KEY = "pocket_archipelago_v2_full";
+
+  const ISLAND_DEFS = [
+    {
+      id: "home", name: "Домашний атолл", x: 310, y: 450, rx: 92, ry: 66,
+      sand: "#f3d89c", grass: "#49a868", accent: "#2d7d4d",
+      desc: "Уютная лагуна с пресными источниками и тихой гаванью.",
+      specialty: "wood", unlockCost: null,
+      ruinName: "Заросший алтарь приливов",
+      ruinCost: { wood: 45, stone: 30, coins: 60 },
+      relicId: "tide_heart",
+      landmark: "palm_grove"
+    },
+    {
+      id: "reef", name: "Изумрудный риф", x: 590, y: 260, rx: 82, ry: 58,
+      sand: "#f6e0aa", grass: "#38b28c", accent: "#1e7a66",
+      desc: "Мелководные коралловые сады, богатые жемчугом и рыбой.",
+      specialty: "pearls", unlockCost: { coins: 90, wood: 50 },
+      ruinName: "Затонувшая обсерватория",
+      ruinCost: { stone: 55, pearls: 18, coins: 110 },
+      relicId: "depth_prism",
+      landmark: "coral_arch"
+    },
+    {
+      id: "basalt", name: "Базальтовый шпиль", x: 650, y: 610, rx: 88, ry: 64,
+      sand: "#d8c7a8", grass: "#638c6d", accent: "#435366",
+      desc: "Отвесные скалы и древние каменоломни из тёмного базальта.",
+      specialty: "stone", unlockCost: { coins: 120, wood: 70 },
+      ruinName: "Монолит ветров",
+      ruinCost: { wood: 80, stone: 70, coins: 140 },
+      relicId: "wind_compass",
+      landmark: "monolith"
+    },
+    {
+      id: "fort", name: "Торговый форт", x: 930, y: 410, rx: 96, ry: 68,
+      sand: "#edd096", grass: "#69a653", accent: "#a85638",
+      desc: "Оживлённый перекрёсток морских путей и ремесленных лавок.",
+      specialty: "coins", unlockCost: { coins: 180, stone: 60, pearls: 12 },
+      ruinName: "Тайник старой гильдии",
+      ruinCost: { coins: 220, pearls: 25, gems: 8 },
+      relicId: "navigator_chrono",
+      landmark: "fort_tower"
+    },
+    {
+      id: "mist", name: "Туманный архипелаг", x: 1110, y: 210, rx: 85, ry: 60,
+      sand: "#dfd6be", grass: "#4c8f85", accent: "#315b63",
+      desc: "Окутанные дымкой островки, хранящие древние навигационные карты.",
+      specialty: "pearls", unlockCost: { coins: 260, wood: 110, stone: 90 },
+      ruinName: "Храм зеркальных линз",
+      ruinCost: { stone: 110, pearls: 35, gems: 14 },
+      relicId: "sun_lens",
+      landmark: "stone_rings"
+    },
+    {
+      id: "volcano", name: "Закатный вулкан", x: 1140, y: 630, rx: 98, ry: 72,
+      sand: "#c7b199", grass: "#5a6e58", accent: "#8c3b2b",
+      desc: "Дымящийся пик с жилами огненных самоцветов в остывшей лаве.",
+      specialty: "gems", unlockCost: { coins: 360, stone: 140, pearls: 30 },
+      ruinName: "Кузница сердца земли",
+      ruinCost: { wood: 150, stone: 160, gems: 22 },
+      relicId: "current_atlas",
+      landmark: "volcano_peak"
+    }
+  ];
+
+  const BUILDING_DEFS = [
+    { id: "camp", name: "Лесопилка / Добыча", icon: "🪓", baseCost: { coins: 35, wood: 20 }, desc: "+1.4 профильного ресурса острова в сек." },
+    { id: "workshop", name: "Мастерская", icon: "⚙️", baseCost: { coins: 65, wood: 40, stone: 25 }, desc: "Синергия: +35% к добыче всех построек на острове." },
+    { id: "lighthouse", name: "Маяк", icon: "🗼", baseCost: { coins: 85, stone: 45, pearls: 8 }, desc: "Освещает путь: +40% дохода ночью и +15% скорости кораблей." },
+    { id: "market", name: "Причал купцов", icon: "⚓", baseCost: { coins: 75, wood: 50, stone: 20 }, desc: "+2.2 монеты в сек. и открывает отправку экспедиций." }
+  ];
+
+  const RELIC_DEFS = [
+    { id: "tide_heart", name: "Сердце прилива", icon: "🐚", bonus: "+25% к базовой добыче всех ресурсов", island: "Домашний атолл" },
+    { id: "depth_prism", name: "Призма глубин", icon: "🔮", bonus: "+40% к находкам жемчуга и наградам из сундуков", island: "Изумрудный риф" },
+    { id: "wind_compass", name: "Компас ветров", icon: "🧭", bonus: "+35% к скорости всех кораблей в море", island: "Базальтовый шпиль" },
+    { id: "navigator_chrono", name: "Хронометр штурмана", icon: "⏱️", bonus: "+30% к наградам за контракты гильдии", island: "Торговый форт" },
+    { id: "sun_lens", name: "Солнечная линза", icon: "☀️", bonus: "Маяки дают ночной бонус круглосуточно", island: "Туманный архипелаг" },
+    { id: "current_atlas", name: "Атлас течений", icon: "🗺️", bonus: "Корабли не замедляются во время шторма и тумана", island: "Закатный вулкан" }
+  ];
+
+  const SHIP_CLASSES = {
+    schooner: {
+      id: "schooner", name: "Шхуна-разведчик", icon: "⛵",
+      speed: 78, cargoMult: 1.0, stormResist: 0.75,
+      cost: { coins: 110, wood: 85 },
+      desc: "Лёгкая и манёвренная. Быстро скользит между островами в ясную погоду."
+    },
+    galleon: {
+      id: "galleon", name: "Торговый галеон", icon: "🚢",
+      speed: 56, cargoMult: 1.85, stormResist: 0.85,
+      cost: { coins: 240, wood: 160, stone: 70 },
+      desc: "Вместительный трюм приносит почти вдвое больше ресурсов с каждого рейса."
+    },
+    steamer: {
+      id: "steamer", name: "Паровой катер", icon: "🛳️",
+      speed: 96, cargoMult: 1.35, stormResist: 1.0,
+      cost: { coins: 380, wood: 140, stone: 130, gems: 12 },
+      desc: "Железный корпус и паровой ход — не боится встречного ветра и штормов."
+    }
+  };
+
+  const SAIL_COLORS = [
+    { id: "ivory", name: "Слоновая кость", color: "#fff7e6" },
+    { id: "crimson", name: "Алый закат", color: "#e85d56" },
+    { id: "teal", name: "Морская волна", color: "#38c9b9" },
+    { id: "gold", name: "Имперское золото", color: "#f5be49" },
+    { id: "indigo", name: "Полуночный индиго", color: "#5b6ee1" }
+  ];
+
+  const EMBLEMS = [
+    { id: "sun", name: "Солнце", symbol: "☀" },
+    { id: "anchor", name: "Якорь", symbol: "⚓" },
+    { id: "star", name: "Полярная звезда", symbol: "✦" },
+    { id: "wave", name: "Гребень волны", symbol: "≈" }
+  ];
+
+  const WEATHER_TYPES = [
+    { id: "clear", name: "Ясно", icon: "🌤️", speedMult: 1.0, prodMult: 1.0 },
+    { id: "fog", name: "Морской туман", icon: "🌫️", speedMult: 0.82, prodMult: 1.05 },
+    { id: "rain", name: "Тропический ливень", icon: "🌧️", speedMult: 0.9, prodMult: 1.15 },
+    { id: "storm", name: "Шторм", icon: "⛈️", speedMult: 0.62, prodMult: 0.9 }
+  ];
+
+  const FAUNA_DEFS = [
+    { id: "dolphins", name: "Стая афалин", desc: "Игривые дельфины сопровождают корабли на мелководье." },
+    { id: "reef_fish", name: "Коралловые рыбки", desc: "Яркие косяки рыб у берегов Изумрудного рифа." },
+    { id: "albatross", name: "Странствующий альбатрос", desc: "Белоснежная птица, парящая над высокими скалами." },
+    { id: "whale", name: "Синий левиафан", desc: "Редкий гигант глубин, всплывающий в открытом море." }
+  ];
+
+  function createDefaultState() {
+    return {
+      res: { coins: 120, wood: 75, stone: 40, pearls: 8, gems: 2 },
+      speed: 1,
+      sound: false,
+      timeOfDay: 0.25, // 0..1
+      weather: "clear",
+      weatherTimer: 45,
+      selectedIsland: "home",
+      activeTab: "island",
+      panelOpen: true,
+      islands: {
+        home: { unlocked: true, buildings: { camp: 1, workshop: 0, lighthouse: 0, market: 1 }, ruinExcavated: false },
+        reef: { unlocked: false, buildings: { camp: 0, workshop: 0, lighthouse: 0, market: 0 }, ruinExcavated: false },
+        basalt: { unlocked: false, buildings: { camp: 0, workshop: 0, lighthouse: 0, market: 0 }, ruinExcavated: false },
+        fort: { unlocked: false, buildings: { camp: 0, workshop: 0, lighthouse: 0, market: 0 }, ruinExcavated: false },
+        mist: { unlocked: false, buildings: { camp: 0, workshop: 0, lighthouse: 0, market: 0 }, ruinExcavated: false },
+        volcano: { unlocked: false, buildings: { camp: 0, workshop: 0, lighthouse: 0, market: 0 }, ruinExcavated: false }
+      },
+      ships: [
+        {
+          id: "ship_1", name: "Бриз", type: "schooner",
+          sailColor: "ivory", emblem: "sun",
+          from: "home", to: null, progress: 0, x: 310, y: 450
         }
-      }
-
-      function tone(freq, duration, type = 'sine', gainPeak = 0.07, delay = 0, endFreq = null) {
-        const audio = ensureCtx();
-        if (!audio) return;
-        try {
-          const now = audio.currentTime + delay;
-          const osc = audio.createOscillator();
-          const gain = audio.createGain();
-          osc.type = type;
-          osc.frequency.setValueAtTime(freq, now);
-          if (endFreq !== null) {
-            osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
-          }
-          gain.gain.setValueAtTime(0.0001, now);
-          gain.gain.linearRampToValueAtTime(gainPeak, now + 0.015);
-          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-          osc.connect(gain);
-          gain.connect(audio.destination);
-          osc.start(now);
-          osc.stop(now + duration + 0.02);
-        } catch (e) {
-          // Ignore audio errors on restricted devices
-        }
-      }
-
-      return {
-        isEnabled: () => enabled,
-        setEnabled: (val) => {
-          enabled = Boolean(val);
-          if (enabled) ensureCtx();
-        },
-        click: () => tone(520, 0.065, 'triangle', 0.045, 0, 660),
-        select: () => tone(420, 0.08, 'sine', 0.045, 0, 540),
-        build: () => {
-          tone(150, 0.14, 'triangle', 0.09, 0, 72);
-          tone(330, 0.12, 'sine', 0.05, 0.04, 495);
-        },
-        sail: () => {
-          tone(290, 0.18, 'sine', 0.055, 0, 440);
-          tone(440, 0.22, 'triangle', 0.045, 0.09, 587);
-        },
-        discover: () => {
-          tone(392, 0.16, 'triangle', 0.065, 0);
-          tone(493.88, 0.16, 'triangle', 0.065, 0.1);
-          tone(587.33, 0.22, 'triangle', 0.07, 0.2);
-          tone(783.99, 0.35, 'sine', 0.075, 0.32);
-        },
-        contract: () => {
-          tone(523.25, 0.12, 'sine', 0.065, 0);
-          tone(659.25, 0.12, 'sine', 0.065, 0.09);
-          tone(783.99, 0.25, 'triangle', 0.075, 0.18);
-        },
-        error: () => tone(190, 0.14, 'sawtooth', 0.04, 0, 130)
-      };
-    })();
-
-    // --- BUILDING CATALOG WITH SYNERGIES ---
-    const BUILDING_DEFS = {
-      lumber_camp: {
-        id: 'lumber_camp',
-        name: 'Лесопилка',
-        icon: '🪓',
-        desc: 'Добывает древесину. Получает синергию от лесистых островов и Мастерской.',
-        baseCost: { wood: 25, stone: 10, gold: 0, research: 0 },
-        costScale: 1.42,
-        baseProd: { wood: 10 },
-        synergyText: '+25% к дереву на лесистых островах; +15% за уровень Мастерской'
+      ],
+      selectedShipId: "ship_1",
+      relics: [],
+      chests: [],
+      seaEvents: [],
+      atlas: {
+        islands: ["home"],
+        weathers: ["clear"],
+        fauna: ["dolphins", "reef_fish", "albatross"],
+        eventsSeen: []
       },
-      quarry: {
-        id: 'quarry',
-        name: 'Каменоломня',
-        icon: '⛏️',
-        desc: 'Добывает камень и руду. Сильнее всего работает на скалистых и вулканических землях.',
-        baseCost: { wood: 20, stone: 15, gold: 0, research: 0 },
-        costScale: 1.42,
-        baseProd: { stone: 8 },
-        synergyText: '+30% к камню на скалах/вулкане; +15% за уровень Мастерской'
-      },
-      dock: {
-        id: 'dock',
-        name: 'Причал и рынок',
-        icon: '⚓',
-        desc: 'Приносит золото с морской торговли и увеличивает лимит флота.',
-        baseCost: { wood: 35, stone: 20, gold: 10, research: 0 },
-        costScale: 1.48,
-        baseProd: { gold: 6 },
-        synergyText: '+20% золота в Торговом форте; каждый причал даёт +1 к лимиту кораблей'
-      },
-      lighthouse: {
-        id: 'lighthouse',
-        name: 'Маяк',
-        icon: '🗼',
-        desc: 'Освещает ночные воды: ускоряет корабли и усиливает добычу ночью.',
-        baseCost: { wood: 30, stone: 40, gold: 25, research: 0 },
-        costScale: 1.55,
-        baseProd: { gold: 4, research: 2 },
-        synergyText: 'Ночью даёт +35% к скорости кораблей и +20% к ресурсам архипелага'
-      },
-      observatory: {
-        id: 'observatory',
-        name: 'Обсерватория',
-        icon: '🔭',
-        desc: 'Изучает звёзды, течения и древние руины, генерируя очки исследований.',
-        baseCost: { wood: 45, stone: 35, gold: 30, research: 0 },
-        costScale: 1.52,
-        baseProd: { research: 5, gold: 3 },
-        synergyText: '+40% исследований в Туманном архипелаге и у чудес природы'
-      },
-      workshop: {
-        id: 'workshop',
-        name: 'Мастерская',
-        icon: '⚙️',
-        desc: 'Собирает механизмы и точные инструменты, усиливая смежные производства.',
-        baseCost: { wood: 50, stone: 45, gold: 40, research: 15 },
-        costScale: 1.55,
-        baseProd: { wood: 4, stone: 4, gold: 5 },
-        synergyText: 'Усиливает Лесопилку и Каменоломню на острове на +15% за каждый уровень'
-      }
+      contracts: [
+        { id: "c1", title: "Лес для верфи", req: { wood: 60 }, reward: { coins: 95, pearls: 5 }, done: false },
+        { id: "c2", title: "Камень для волнореза", req: { stone: 55 }, reward: { coins: 120, gems: 2 }, done: false },
+        { id: "c3", title: "Жемчужное ожерелье", req: { pearls: 20 }, reward: { coins: 220, gems: 5 }, done: false }
+      ]
     };
+  }
 
-    // --- ARCHIPELAGO ISLAND DEFINITIONS ---
-    const INITIAL_ISLANDS = [
-      {
-        id: 'home_atoll',
-        name: 'Домашний атолл',
-        subtitle: 'Уютный старт с лагуной и рощей',
-        x: 340,
-        y: 410,
-        radiusX: 92,
-        radiusY: 64,
-        biome: 'atoll',
-        discovered: true,
-        mistCost: { wood: 0, stone: 0, gold: 0, research: 0 },
-        affinity: { wood: 1.2, stone: 1.0, gold: 1.0, research: 1.0 },
-        landmarkName: 'Лагуна Первых Кораблей',
-        landmarkBonus: 'Базовый центр флота: +15% к скорости возврата кораблей на атолл',
-        buildings: {
-          lumber_camp: 1,
-          quarry: 1,
-          dock: 1,
-          lighthouse: 1,
-          observatory: 0,
-          workshop: 0
-        }
-      },
-      {
-        id: 'emerald_reef',
-        name: 'Изумрудный риф',
-        subtitle: 'Густые тропические леса и янтарные смолы',
-        x: 585,
-        y: 235,
-        radiusX: 84,
-        radiusY: 58,
-        biome: 'jungle',
-        discovered: false,
-        mistCost: { wood: 40, stone: 15, gold: 10, research: 0 },
-        affinity: { wood: 1.55, stone: 0.85, gold: 1.15, research: 1.05 },
-        landmarkName: 'Древо Янтарного Сока',
-        landmarkBonus: 'Лесопилки здесь дают +30% к древесине и немного золота',
-        buildings: {
-          lumber_camp: 0,
-          quarry: 0,
-          dock: 0,
-          lighthouse: 0,
-          observatory: 0,
-          workshop: 0
-        }
-      },
-      {
-        id: 'basalt_spire',
-        name: 'Базальтовый шпиль',
-        subtitle: 'Отвесные скалы, жилы гранита и кристаллов',
-        x: 645,
-        y: 525,
-        radiusX: 82,
-        radiusY: 56,
-        biome: 'rocky',
-        discovered: false,
-        mistCost: { wood: 55, stone: 30, gold: 20, research: 0 },
-        affinity: { wood: 0.8, stone: 1.6, gold: 1.1, research: 1.1 },
-        landmarkName: 'Кристальный Разлом',
-        landmarkBonus: 'Каменоломни здесь дают +35% к камню и +2 исследования/мин',
-        buildings: {
-          lumber_camp: 0,
-          quarry: 0,
-          dock: 0,
-          lighthouse: 0,
-          observatory: 0,
-          workshop: 0
-        }
-      },
-      {
-        id: 'trade_fort',
-        name: 'Торговый форт',
-        subtitle: 'Морской узел караванов и золотых монет',
-        x: 880,
-        y: 350,
-        radiusX: 86,
-        radiusY: 60,
-        biome: 'trade',
-        discovered: false,
-        mistCost: { wood: 85, stone: 60, gold: 45, research: 10 },
-        affinity: { wood: 1.0, stone: 1.0, gold: 1.65, research: 1.0 },
-        landmarkName: 'Маяк Купеческой Гильдии',
-        landmarkBonus: 'Причалы и торговые экспедиции приносят +35% золота',
-        buildings: {
-          lumber_camp: 0,
-          quarry: 0,
-          dock: 0,
-          lighthouse: 0,
-          observatory: 0,
-          workshop: 0
-        }
-      },
-      {
-        id: 'mist_archipelago',
-        name: 'Туманный архипелаг',
-        subtitle: 'Древние астролябии и шёпот приливов',
-        x: 470,
-        y: 625,
-        radiusX: 78,
-        radiusY: 54,
-        biome: 'mystic',
-        discovered: false,
-        mistCost: { wood: 110, stone: 85, gold: 65, research: 25 },
-        affinity: { wood: 1.0, stone: 1.1, gold: 1.15, research: 1.75 },
-        landmarkName: 'Круг Древних Астролябий',
-        landmarkBonus: 'Обсерватории и экспедиции дают +45% исследований',
-        buildings: {
-          lumber_camp: 0,
-          quarry: 0,
-          dock: 0,
-          lighthouse: 0,
-          observatory: 0,
-          workshop: 0
-        }
-      },
-      {
-        id: 'sunset_volcano',
-        name: 'Закатный вулкан',
-        subtitle: 'Жемчужно-багровый кратер и редкие самоцветы',
-        x: 960,
-        y: 590,
-        radiusX: 90,
-        radiusY: 62,
-        biome: 'volcano',
-        discovered: false,
-        mistCost: { wood: 150, stone: 130, gold: 110, research: 45 },
-        affinity: { wood: 1.1, stone: 1.5, gold: 1.6, research: 1.45 },
-        landmarkName: 'Сердце Закатного Кратера',
-        landmarkBonus: 'Венец архипелага: +25% ко всем ресурсам на всех открытых островах',
-        buildings: {
-          lumber_camp: 0,
-          quarry: 0,
-          dock: 0,
-          lighthouse: 0,
-          observatory: 0,
-          workshop: 0
-        }
-      }
-    ];
-
-    // --- CONTRACT TEMPLATES ---
-    const CONTRACT_POOL = [
-      {
-        id: 'c_wood_supply',
-        title: 'Снабжение верфей',
-        desc: 'Передайте 60 ед. дерева на нужды архипелага.',
-        type: 'spend',
-        cost: { wood: 60 },
-        reward: { gold: 45, research: 12, rep: 1 }
-      },
-      {
-        id: 'c_stone_masonry',
-        title: 'Крепкая кладка',
-        desc: 'Передайте 55 ед. камня для укрепления причалов.',
-        type: 'spend',
-        cost: { stone: 55 },
-        reward: { wood: 45, gold: 40, rep: 1 }
-      },
-      {
-        id: 'c_chart_stars',
-        title: 'Звёздный атлас',
-        desc: 'Направьте 30 очков исследований в картографию.',
-        type: 'spend',
-        cost: { research: 30 },
-        reward: { gold: 80, wood: 50, rep: 2 }
-      },
-      {
-        id: 'c_discover_2',
-        title: 'Первооткрыватель',
-        desc: 'Развейте туман и откройте минимум 3 острова.',
-        type: 'milestone',
-        check: (state) => state.islands.filter((i) => i.discovered).length >= 3,
-        progressText: (state) => `${Math.min(3, state.islands.filter((i) => i.discovered).length)}/3 островов`,
-        reward: { gold: 70, research: 25, rep: 2 }
-      },
-      {
-        id: 'c_fleet_sail',
-        title: 'Морской маршрут',
-        desc: 'Завершите 3 экспедиции между островами.',
-        type: 'milestone',
-        check: (state) => state.stats.expeditionsCompleted >= 3,
-        progressText: (state) => `${Math.min(3, state.stats.expeditionsCompleted)}/3 рейсов`,
-        reward: { wood: 65, stone: 55, gold: 50, rep: 2 }
-      },
-      {
-        id: 'c_build_5',
-        title: 'Мастер зодчества',
-        desc: 'Доведите суммарный уровень построек на архипелаге до 8.',
-        type: 'milestone',
-        check: (state) => getTotalBuildingLevels(state) >= 8,
-        progressText: (state) => `${Math.min(8, getTotalBuildingLevels(state))}/8 ур.`,
-        reward: { gold: 90, research: 30, rep: 2 }
-      }
-    ];
-
-    function getTotalBuildingLevels(state) {
-      let sum = 0;
-      for (const isl of state.islands) {
-        for (const k of Object.keys(isl.buildings)) {
-          sum += isl.buildings[k] || 0;
-        }
-      }
-      return sum;
+  let state = loadState();
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return createDefaultState();
+      const parsed = JSON.parse(raw);
+      return Object.assign(createDefaultState(), parsed);
+    } catch {
+      return createDefaultState();
     }
+  }
+  function saveState() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch {}
+  }
 
-    function createDefaultState() {
-      return {
-        resources: {
-          wood: 120,
-          stone: 95,
-          gold: 85,
-          research: 25
-        },
-        reputation: 0,
-        dayTime: 0.24, // 0..1 cycle (0.24 = bright morning/day)
-        speedMultiplier: 1, // 1, 2, 4
-        selectedIslandId: 'home_atoll',
-        activeTab: 'island',
-        islands: JSON.parse(JSON.stringify(INITIAL_ISLANDS)),
-        ships: [],
-        completedContractIds: [],
-        stats: {
-          expeditionsCompleted: 0,
-          islandsDiscovered: 1,
-          buildingsConstructed: 4
-        },
-        lastSavedAt: Date.now()
-      };
-    }
+  // Простой Web Audio синтезатор атмосферы
+  let audioCtx = null;
+  function playTone(freq = 440, dur = 0.14, type = "sine", vol = 0.04) {
+    if (!state.sound) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + dur);
+    } catch {}
+  }
 
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return createDefaultState();
-        const parsed = JSON.parse(raw);
-        const def = createDefaultState();
-        return {
-          ...def,
-          ...parsed,
-          resources: { ...def.resources, ...(parsed.resources || {}) },
-          stats: { ...def.stats, ...(parsed.stats || {}) },
-          islands: Array.isArray(parsed.islands) && parsed.islands.length === def.islands.length
-            ? parsed.islands.map((isl, idx) => ({
-                ...def.islands[idx],
-                ...isl,
-                buildings: { ...def.islands[idx].buildings, ...(isl.buildings || {}) }
-              }))
-            : def.islands,
-          ships: Array.isArray(parsed.ships) ? parsed.ships : []
-        };
-      } catch (e) {
-        return createDefaultState();
+  function toast(msg, color = "#4ad0c8") {
+    const stack = document.getElementById("toast-stack");
+    const el = document.createElement("div");
+    el.className = "toast";
+    el.style.borderLeftColor = color;
+    el.textContent = msg;
+    stack.appendChild(el);
+    setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 300); }, 3600);
+  }
+
+  function hasRelic(id) { return state.relics.includes(id); }
+
+  function canAfford(cost) {
+    return Object.entries(cost).every(([k, v]) => (state.res[k] || 0) >= v);
+  }
+  function spend(cost) {
+    if (!canAfford(cost)) return false;
+    Object.entries(cost).forEach(([k, v]) => state.res[k] -= v);
+    return true;
+  }
+  function gainRes(reward) {
+    Object.entries(reward).forEach(([k, v]) => state.res[k] = (state.res[k] || 0) + v);
+  }
+
+  function getBuildingCost(bDef, level) {
+    const mult = Math.pow(1.48, level);
+    const out = {};
+    Object.entries(bDef.baseCost).forEach(([k, v]) => out[k] = Math.round(v * mult));
+    return out;
+  }
+
+  function isNight() {
+    return state.timeOfDay > 0.72 || state.timeOfDay < 0.14;
+  }
+
+  function calcRates() {
+    const rates = { coins: 0, wood: 0, stone: 0, pearls: 0, gems: 0 };
+    const wObj = WEATHER_TYPES.find(w => w.id === state.weather) || WEATHER_TYPES[0];
+    const relicProd = hasRelic("tide_heart") ? 1.25 : 1.0;
+
+    ISLAND_DEFS.forEach(isl => {
+      const st = state.islands[isl.id];
+      if (!st || !st.unlocked) return;
+      const b = st.buildings;
+      const workshopMult = 1 + (b.workshop || 0) * 0.35;
+      const lighthouseActive = (b.lighthouse || 0) > 0 && (isNight() || hasRelic("sun_lens"));
+      const lighthouseMult = lighthouseActive ? 1 + b.lighthouse * 0.4 : 1.0;
+
+      if (b.camp > 0) {
+        let base = b.camp * 1.4 * workshopMult * relicProd * wObj.prodMult;
+        if (isl.specialty === "pearls" && hasRelic("depth_prism")) base *= 1.4;
+        if (isl.specialty === "gems") base *= 0.45;
+        rates[isl.specialty] += base;
       }
-    }
-
-    let state = loadState();
-    let toastTimer = null;
-
-    // Camera Pan & Zoom state
-    const camera = {
-      x: 0,
-      y: 0,
-      scale: 1,
-      minScale: 0.72,
-      maxScale: 1.65,
-      isDragging: false,
-      dragStartX: 0,
-      dragStartY: 0,
-      origX: 0,
-      origY: 0
-    };
-
-    // --- DAY / NIGHT PHASE HELPERS ---
-    function getDayPhaseInfo(t) {
-      // t in [0, 1):
-      // 0.00 - 0.18: Рассвет
-      // 0.18 - 0.62: День
-      // 0.62 - 0.78: Закат
-      // 0.78 - 1.00: Звёздная ночь
-      if (t < 0.18) {
-        return { name: 'Рассвет', icon: '🌅', isNight: false, isDusk: true };
-      } else if (t < 0.62) {
-        return { name: 'День', icon: '☀️', isNight: false, isDusk: false };
-      } else if (t < 0.78) {
-        return { name: 'Закат', icon: '🌇', isNight: false, isDusk: true };
-      } else {
-        return { name: 'Ночь', icon: '🌙', isNight: true, isDusk: false };
+      if (b.market > 0) {
+        rates.coins += b.market * 2.2 * workshopMult * lighthouseMult * wObj.prodMult;
       }
-    }
-
-    // --- ECONOMY & SYNERGY CALCULATIONS ---
-    function getBuildingCost(def, currentLevel) {
-      const factor = Math.pow(def.costScale, currentLevel);
-      return {
-        wood: Math.round(def.baseCost.wood * factor),
-        stone: Math.round(def.baseCost.stone * factor),
-        gold: Math.round(def.baseCost.gold * factor),
-        research: Math.round(def.baseCost.research * factor)
-      };
-    }
-
-    function canAfford(cost) {
-      return (
-        state.resources.wood >= (cost.wood || 0) &&
-        state.resources.stone >= (cost.stone || 0) &&
-        state.resources.gold >= (cost.gold || 0) &&
-        state.resources.research >= (cost.research || 0)
-      );
-    }
-
-    function payCost(cost) {
-      state.resources.wood -= cost.wood || 0;
-      state.resources.stone -= cost.stone || 0;
-      state.resources.gold -= cost.gold || 0;
-      state.resources.research -= cost.research || 0;
-    }
-
-    function getFleetCapacity() {
-      let docks = 0;
-      for (const isl of state.islands) {
-        if (isl.discovered) {
-          docks += isl.buildings.dock || 0;
-        }
-      }
-      return Math.max(2, 1 + docks);
-    }
-
-    function getLighthouseLevelSum() {
-      let sum = 0;
-      for (const isl of state.islands) {
-        if (isl.discovered) {
-          sum += isl.buildings.lighthouse || 0;
-        }
-      }
-      return sum;
-    }
-
-    function hasSunsetVolcanoWonder() {
-      const v = state.islands.find((i) => i.id === 'sunset_volcano');
-      return Boolean(v && v.discovered);
-    }
-
-    /**
-     * Computes per-minute resource rates across all discovered islands,
-     * applying biome affinities, workshop synergies, lighthouse night bonus,
-     * reputation bonus, and volcano wonder bonus.
-     */
-    function calculateRatesPerMinute() {
-      const rates = { wood: 0, stone: 0, gold: 0, research: 0 };
-      const phase = getDayPhaseInfo(state.dayTime);
-      const lighthouseSum = getLighthouseLevelSum();
-      const nightLighthouseMult = phase.isNight && lighthouseSum > 0 ? 1 + Math.min(0.45, lighthouseSum * 0.12) : 1;
-      const repMult = 1 + state.reputation * 0.06;
-      const volcanoMult = hasSunsetVolcanoWonder() ? 1.25 : 1;
-
-      for (const isl of state.islands) {
-        if (!isl.discovered) continue;
-
-        const workshopLvl = isl.buildings.workshop || 0;
-        const workshopSynergy = 1 + workshopLvl * 0.15;
-
-        for (const [bId, lvl] of Object.entries(isl.buildings)) {
-          if (!lvl || lvl <= 0) continue;
-          const def = BUILDING_DEFS[bId];
-          if (!def) continue;
-
-          for (const [resKey, baseVal] of Object.entries(def.baseProd)) {
-            let amount = baseVal * lvl;
-
-            // Biome affinity
-            amount *= isl.affinity[resKey] || 1;
-
-            // Workshop synergy on lumber & quarry
-            if ((bId === 'lumber_camp' || bId === 'quarry') && (resKey === 'wood' || resKey === 'stone')) {
-              amount *= workshopSynergy;
-            }
-
-            // Specific island landmark synergies
-            if (isl.id === 'emerald_reef' && bId === 'lumber_camp') {
-              amount *= 1.3;
-              if (resKey === 'wood') rates.gold += lvl * 1.5 * repMult;
-            }
-            if (isl.id === 'basalt_spire' && bId === 'quarry') {
-              amount *= 1.35;
-              if (resKey === 'stone') rates.research += lvl * 1.5 * repMult;
-            }
-            if (isl.id === 'trade_fort' && bId === 'dock' && resKey === 'gold') {
-              amount *= 1.35;
-            }
-            if (isl.id === 'mist_archipelago' && bId === 'observatory' && resKey === 'research') {
-              amount *= 1.45;
-            }
-
-            rates[resKey] += amount * nightLighthouseMult * repMult * volcanoMult;
-          }
-        }
-      }
-
-      // Baseline gentle trickle so early game feels responsive
-      rates.wood = Math.round((rates.wood + 4) * 10) / 10;
-      rates.stone = Math.round((rates.stone + 3) * 10) / 10;
-      rates.gold = Math.round((rates.gold + 2) * 10) / 10;
-      rates.research = Math.round((rates.research + 1) * 10) / 10;
-
-      return rates;
-    }
-
-    // --- VISUAL FEEDBACK HELPERS ---
-    function showToast(msg) {
-      const box = document.getElementById('toast-box');
-      const text = document.getElementById('toast-text');
-      if (!box || !text) return;
-      text.textContent = msg;
-      box.classList.remove('opacity-0', 'translate-y-2');
-      box.classList.add('opacity-100', 'translate-y-0');
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => {
-        box.classList.remove('opacity-100', 'translate-y-0');
-        box.classList.add('opacity-0', 'translate-y-2');
-      }, 3200);
-    }
-
-    function spawnPopup(clientX, clientY, label, colorClass = 'text-amber-300') {
-      const layer = document.getElementById('popups-layer');
-      const viewport = document.getElementById('map-viewport');
-      if (!layer || !viewport) return;
-      const rect = viewport.getBoundingClientRect();
-      const x = clientX - rect.left;
-      const y = clientY - rect.top;
-
-      const el = document.createElement('div');
-      el.className = `anim-popup absolute px-2.5 py-1 rounded-full bg-slate-950/80 border border-white/15 text-xs font-extrabold tracking-tight ${colorClass}`;
-      el.style.left = `${Math.max(40, Math.min(rect.width - 40, x))}px`;
-      el.style.top = `${Math.max(30, Math.min(rect.height - 30, y))}px`;
-      el.textContent = label;
-      layer.appendChild(el);
-
-      setTimeout(() => el.remove(), 1500);
-    }
-
-    function triggerMicroShake() {
-      const vp = document.getElementById('map-viewport');
-      if (!vp) return;
-      vp.classList.remove('anim-shake');
-      void vp.offsetWidth;
-      vp.classList.add('anim-shake');
-      setTimeout(() => vp.classList.remove('anim-shake'), 300);
-    }
-
-    function getIslandScreenPos(island) {
-      const svg = document.getElementById('archipelago-svg');
-      if (!svg) return { x: window.innerWidth * 0.4, y: window.innerHeight * 0.45 };
-      const pt = svg.createSVGPoint();
-      pt.x = island.x;
-      pt.y = island.y;
-      const ctm = svg.getScreenCTM();
-      if (!ctm) return { x: window.innerWidth * 0.4, y: window.innerHeight * 0.45 };
-      const transformed = pt.matrixTransform(ctm);
-      return {
-        x: transformed.x * camera.scale + camera.x,
-        y: transformed.y * camera.scale + camera.y
-      };
-    }
-
-    // --- CORE GAMEPLAY ACTIONS ---
-    function discoverIsland(islandId, screenEvt = null) {
-      const isl = state.islands.find((i) => i.id === islandId);
-      if (!isl || isl.discovered) return;
-
-      if (!canAfford(isl.mistCost)) {
-        SoundEngine.error();
-        showToast('Недостаточно ресурсов, чтобы развеять туман');
-        return;
-      }
-
-      payCost(isl.mistCost);
-      isl.discovered = true;
-      state.selectedIslandId = isl.id;
-      state.stats.islandsDiscovered = state.islands.filter((i) => i.discovered).length;
-
-      SoundEngine.discover();
-      triggerMicroShake();
-
-      const pos = screenEvt
-        ? { x: screenEvt.clientX, y: screenEvt.clientY }
-        : getIslandScreenPos(isl);
-      spawnPopup(pos.x, pos.y, `✨ Открыт: ${isl.name}!`, 'text-emerald-300');
-      showToast(`Новый остров открыт: «${isl.name}»`);
-
-      saveState();
-      renderAll();
-    }
-
-    function buildStructure(islandId, buildingId, btnEvt = null) {
-      const isl = state.islands.find((i) => i.id === islandId);
-      const def = BUILDING_DEFS[buildingId];
-      if (!isl || !isl.discovered || !def) return;
-
-      const currentLvl = isl.buildings[buildingId] || 0;
-      const cost = getBuildingCost(def, currentLvl);
-
-      if (!canAfford(cost)) {
-        SoundEngine.error();
-        showToast('Не хватает ресурсов для постройки');
-        return;
-      }
-
-      payCost(cost);
-      isl.buildings[buildingId] = currentLvl + 1;
-      state.stats.buildingsConstructed += 1;
-
-      SoundEngine.build();
-      triggerMicroShake();
-
-      const pos = btnEvt
-        ? { x: btnEvt.clientX, y: btnEvt.clientY }
-        : getIslandScreenPos(isl);
-      spawnPopup(pos.x, pos.y, `${def.icon} Ур. ${currentLvl + 1}`, 'text-amber-300');
-      showToast(`${def.name} на острове «${isl.name}» улучшен до ур. ${currentLvl + 1}`);
-
-      saveState();
-      renderAll();
-    }
-
-    function launchExpedition(fromId, toId, cargoType) {
-      const cap = getFleetCapacity();
-      if (state.ships.length >= cap) {
-        SoundEngine.error();
-        showToast(`Все корабли в море (${state.ships.length}/${cap}). Постройте Причал для расширения флота.`);
-        return;
-      }
-
-      const fromIsl = state.islands.find((i) => i.id === fromId);
-      const toIsl = state.islands.find((i) => i.id === toId);
-      if (!fromIsl || !toIsl || !fromIsl.discovered || !toIsl.discovered || fromId === toId) {
-        SoundEngine.error();
-        showToast('Выберите два разных открытых острова');
-        return;
-      }
-
-      const dist = Math.hypot(toIsl.x - fromIsl.x, toIsl.y - fromIsl.y);
-      const phase = getDayPhaseInfo(state.dayTime);
-      const lighthouseBonus = 1 + Math.min(0.45, getLighthouseLevelSum() * 0.08);
-      const nightBonus = phase.isNight && getLighthouseLevelSum() > 0 ? 1.25 : 1;
-      const homeBonus = fromId === 'home_atoll' || toId === 'home_atoll' ? 1.15 : 1;
-
-      // Duration in game-seconds (roughly 9..16 seconds at 1x)
-      const baseDuration = Math.max(8, Math.min(18, dist / 34));
-      const duration = baseDuration / (lighthouseBonus * nightBonus * homeBonus);
-
-      // Reward scales with distance and destination affinity
-      const baseGold = Math.round(14 + dist * 0.055);
-      const baseRes = Math.round(12 + dist * 0.045);
-
-      const payload = {
-        cargoType,
-        gold: toIsl.id === 'trade_fort' ? Math.round(baseGold * 1.45) : baseGold,
-        bonusResAmount: baseRes,
-        research: toIsl.id === 'mist_archipelago' ? 8 : 3
-      };
-
-      state.ships.push({
-        id: 'ship_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-        fromId,
-        toId,
-        progress: 0, // 0 -> 1 outbound, 1 -> 2 returning
-        duration,
-        payload,
-        name: `Бриг «${['Волна', 'Аврора', 'Бриз', 'Странник', 'Компас', 'Маяк'][state.ships.length % 6]}»`
-      });
-
-      SoundEngine.sail();
-      showToast(`Корабль вышел к острову «${toIsl.name}»`);
-      saveState();
-      renderAll();
-    }
-
-    function claimContract(contractId, evt = null) {
-      const contract = CONTRACT_POOL.find((c) => c.id === contractId);
-      if (!contract || state.completedContractIds.includes(contractId)) return;
-
-      if (contract.type === 'spend') {
-        if (!canAfford(contract.cost)) {
-          SoundEngine.error();
-          showToast('Недостаточно ресурсов для выполнения контракта');
-          return;
-        }
-        payCost(contract.cost);
-      } else if (contract.type === 'milestone') {
-        if (!contract.check(state)) {
-          SoundEngine.error();
-          showToast('Условие задачи пока не выполнено');
-          return;
-        }
-      }
-
-      state.completedContractIds.push(contractId);
-      state.resources.wood += contract.reward.wood || 0;
-      state.resources.stone += contract.reward.stone || 0;
-      state.resources.gold += contract.reward.gold || 0;
-      state.resources.research += contract.reward.research || 0;
-      state.reputation += contract.reward.rep || 1;
-
-      SoundEngine.contract();
-      triggerMicroShake();
-
-      if (evt) {
-        spawnPopup(evt.clientX, evt.clientY, `🏆 +${contract.reward.rep || 1} репутации!`, 'text-emerald-300');
-      }
-      showToast(`Задача «${contract.title}» выполнена!`);
-      saveState();
-      renderAll();
-    }
-
-    // --- PERSISTENCE ---
-    function saveState() {
-      try {
-        state.lastSavedAt = Date.now();
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        const statusEl = document.getElementById('hud-status-line');
-        if (statusEl) {
-          const d = new Date();
-          const hh = String(d.getHours()).padStart(2, '0');
-          const mm = String(d.getMinutes()).padStart(2, '0');
-          statusEl.textContent = `Сохранено в ${hh}:${mm}`;
-        }
-      } catch (e) {
-        // Ignore storage quota errors
-      }
-    }
-
-    // --- SVG VECTOR RENDERING ---
-    function svgEl(tag, attrs = {}, parent = null) {
-      const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
-      for (const [k, v] of Object.entries(attrs)) {
-        el.setAttribute(k, String(v));
-      }
-      if (parent) parent.appendChild(el);
-      return el;
-    }
-
-    function renderStaticWavesAndAtmosphere() {
-      const waveLayer = document.getElementById('layer-waves');
-      const atmoLayer = document.getElementById('layer-atmosphere');
-      if (!waveLayer || !atmoLayer) return;
-
-      waveLayer.innerHTML = '';
-      atmoLayer.innerHTML = '';
-
-      // Subtle ocean wave bands
-      const waveGroupA = svgEl('g', { style: 'animation: waveShiftA 8s ease-in-out infinite;' }, waveLayer);
-      const waveGroupB = svgEl('g', { style: 'animation: waveShiftB 11s ease-in-out infinite;' }, waveLayer);
-
-      for (let row = 0; row < 12; row++) {
-        const y = 70 + row * 62;
-        const targetGroup = row % 2 === 0 ? waveGroupA : waveGroupB;
-        for (let col = 0; col < 7; col++) {
-          const x = 90 + col * 185 + (row % 2) * 65;
-          svgEl('path', {
-            d: `M ${x} ${y} Q ${x + 18} ${y - 6}, ${x + 36} ${y} T ${x + 72} ${y}`,
-            fill: 'none',
-            stroke: '#bae6fd',
-            'stroke-opacity': row % 3 === 0 ? '0.16' : '0.1',
-            'stroke-width': '2',
-            'stroke-linecap': 'round'
-          }, targetGroup);
-        }
-      }
-
-      // Drifting clouds
-      const cloudDefs = [
-        { y: 85, scale: 0.9, dur: '68s', delay: '-12s', op: 0.32 },
-        { y: 195, scale: 0.68, dur: '85s', delay: '-42s', op: 0.24 },
-        { y: 470, scale: 1.05, dur: '76s', delay: '-25s', op: 0.28 }
-      ];
-
-      cloudDefs.forEach((c) => {
-        const g = svgEl('g', {
-          style: `animation: driftCloud ${c.dur} linear ${c.delay} infinite; opacity: ${c.op};`
-        }, atmoLayer);
-        const sub = svgEl('g', { transform: `scale(${c.scale})` }, g);
-        svgEl('ellipse', { cx: 0, cy: c.y, rx: 52, ry: 16, fill: '#f8fafc' }, sub);
-        svgEl('circle', { cx: -18, cy: c.y - 8, r: 18, fill: '#f8fafc' }, sub);
-        svgEl('circle', { cx: 12, cy: c.y - 11, r: 22, fill: '#f8fafc' }, sub);
-        svgEl('circle', { cx: 32, cy: c.y - 4, r: 14, fill: '#f8fafc' }, sub);
-      });
-
-      // Seabirds silhouettes
-      const birdPositions = [
-        { x: 460, y: 150 },
-        { x: 486, y: 140 },
-        { x: 508, y: 156 },
-        { x: 775, y: 210 },
-        { x: 798, y: 202 }
-      ];
-      birdPositions.forEach((b, idx) => {
-        svgEl('path', {
-          d: `M ${b.x} ${b.y} Q ${b.x + 6} ${b.y - 6}, ${b.x + 12} ${b.y} Q ${b.x + 18} ${b.y - 6}, ${b.x + 24} ${b.y}`,
-          fill: 'none',
-          stroke: '#f8fafc',
-          'stroke-width': '2',
-          'stroke-linecap': 'round',
-          opacity: '0.55',
-          style: `animation: floatSlow ${2.8 + idx * 0.3}s ease-in-out infinite;`
-        }, atmoLayer);
-      });
-    }
-
-    function drawIslandArtwork(parent, isl, phase) {
-      const g = svgEl('g', {
-        transform: `translate(${isl.x}, ${isl.y})`,
-        style: 'cursor: pointer;'
-      }, parent);
-
-      const isSelected = state.selectedIslandId === isl.id;
-
-      // Selection ring under island
-      if (isSelected) {
-        svgEl('ellipse', {
-          cx: 0,
-          cy: 6,
-          rx: isl.radiusX + 24,
-          ry: isl.radiusY + 18,
-          fill: 'none',
-          stroke: '#38bdf8',
-          'stroke-width': '2.5',
-          'stroke-dasharray': '8 6',
-          opacity: '0.9'
-        }, g);
-        svgEl('ellipse', {
-          cx: 0,
-          cy: 6,
-          rx: isl.radiusX + 18,
-          ry: isl.radiusY + 13,
-          fill: 'none',
-          stroke: '#fbbf24',
-          'stroke-width': '1.5',
-          class: 'anim-pulse-ring'
-        }, g);
-      }
-
-      // Turquoise shallows halo
-      svgEl('ellipse', {
-        cx: 0,
-        cy: 5,
-        rx: isl.radiusX + 16,
-        ry: isl.radiusY + 12,
-        fill: 'url(#shallowGrad)'
-      }, g);
-
-      // Island body with shadow
-      const bodyGroup = svgEl('g', { filter: 'url(#islandShadow)' }, g);
-
-      // Sandy beach base
-      svgEl('ellipse', {
-        cx: 0,
-        cy: 3,
-        rx: isl.radiusX,
-        ry: isl.radiusY,
-        fill: 'url(#sandGrad)',
-        stroke: '#fef3c7',
-        'stroke-opacity': '0.45',
-        'stroke-width': '2'
-      }, bodyGroup);
-
-      // Biome terrain inner landmass
-      const innerRx = isl.radiusX * 0.8;
-      const innerRy = isl.radiusY * 0.76;
-
-      if (isl.biome === 'rocky' || isl.biome === 'volcano') {
-        svgEl('path', {
-          d: `M ${-innerRx} 0 Q ${-innerRx * 0.5} ${-innerRy * 1.15}, 0 ${-innerRy * 0.9} Q ${innerRx * 0.6} ${-innerRy * 1.1}, ${innerRx} 0 Q ${innerRx * 0.7} ${innerRy * 0.95}, 0 ${innerRy * 0.85} Q ${-innerRx * 0.75} ${innerRy * 0.9}, ${-innerRx} 0 Z`,
-          fill: 'url(#rockDark)'
-        }, bodyGroup);
-      } else {
-        svgEl('path', {
-          d: `M ${-innerRx} -2 Q ${-innerRx * 0.45} ${-innerRy * 1.12}, 4 ${-innerRy * 0.88} Q ${innerRx * 0.65} ${-innerRy * 1.05}, ${innerRx} -1 Q ${innerRx * 0.68} ${innerRy * 0.92}, -4 ${innerRy * 0.82} Q ${-innerRx * 0.72} ${innerRy * 0.88}, ${-innerRx} -2 Z`,
-          fill: isl.biome === 'trade' ? '#22c55e' : 'url(#grassLush)'
-        }, bodyGroup);
-      }
-
-      // Decorative trees, rocks, or volcanic crater
-      if (isl.biome === 'atoll' || isl.biome === 'jungle' || isl.biome === 'trade') {
-        const treeCoords = [
-          { x: -innerRx * 0.55, y: -innerRy * 0.25, s: 0.95 },
-          { x: -innerRx * 0.3, y: -innerRy * 0.52, s: 0.8 },
-          { x: innerRx * 0.48, y: -innerRy * 0.35, s: 0.9 },
-          { x: innerRx * 0.28, y: innerRy * 0.32, s: 0.78 }
-        ];
-        treeCoords.forEach((t, idx) => {
-          const tg = svgEl('g', {
-            transform: `translate(${t.x}, ${t.y}) scale(${t.s})`,
-            class: 'anim-sway',
-            style: `animation-delay: ${idx * 0.4}s;`
-          }, g);
-          svgEl('rect', { x: -2, y: 0, width: 4, height: 9, rx: 1.5, fill: '#78350f' }, tg);
-          svgEl('circle', { cx: 0, cy: -5, r: 9, fill: isl.biome === 'jungle' ? '#10b981' : '#22c55e' }, tg);
-          svgEl('circle', { cx: -3, cy: -7, r: 5.5, fill: '#6ee7b7', opacity: '0.45' }, tg);
-        });
-      }
-
-      if (isl.biome === 'rocky' || isl.biome === 'volcano') {
-        // Craggy peaks
-        svgEl('polygon', {
-          points: `-28,6 -12,-24 6,6`,
-          fill: '#475569'
-        }, g);
-        svgEl('polygon', {
-          points: `-12,-24 6,6 -10,6`,
-          fill: '#94a3b8',
-          opacity: '0.55'
-        }, g);
-
-        if (isl.biome === 'volcano') {
-          // Glowing lava crater on top
-          svgEl('polygon', {
-            points: `-18,4 0,-32 18,4`,
-            fill: '#334155'
-          }, g);
-          svgEl('ellipse', {
-            cx: 0,
-            cy: -31,
-            rx: 8,
-            ry: 3.5,
-            fill: '#fb7185'
-          }, g);
-          svgEl('ellipse', {
-            cx: 0,
-            cy: -31,
-            rx: 4.5,
-            ry: 2,
-            fill: '#fde047'
-          }, g);
-        }
-      }
-
-      if (isl.biome === 'mystic') {
-        // Ancient standing stones / astrolabe ring
-        svgEl('circle', {
-          cx: 0,
-          cy: -4,
-          r: 20,
-          fill: 'none',
-          stroke: '#38bdf8',
-          'stroke-width': '1.6',
-          'stroke-dasharray': '4 3',
-          opacity: '0.85'
-        }, g);
-        svgEl('circle', {
-          cx: 0,
-          cy: -4,
-          r: 5,
-          fill: '#7dd3fc',
-          filter: 'url(#softGlow)'
-        }, g);
-      }
-
-      // Wooden Pier / Dock extending into water
-      const dockLvl = isl.buildings.dock || 0;
-      if (dockLvl > 0 || isl.id === 'home_atoll') {
-        const pierX = isl.radiusX * 0.72;
-        const pierY = isl.radiusY * 0.45;
-        svgEl('rect', {
-          x: pierX - 4,
-          y: pierY - 5,
-          width: 26,
-          height: 10,
-          rx: 2,
-          fill: '#92400e',
-          stroke: '#d97706',
-          'stroke-width': '1'
-        }, g);
-        svgEl('line', { x1: pierX + 4, y1: pierY - 5, x2: pierX + 4, y2: pierY + 5, stroke: '#451a03', 'stroke-width': '1.2' }, g);
-        svgEl('line', { x1: pierX + 12, y1: pierY - 5, x2: pierX + 12, y2: pierY + 5, stroke: '#451a03', 'stroke-width': '1.2' }, g);
-      }
-
-      // Render Built Structures on Island
-      const totalBuilt = Object.values(isl.buildings).reduce((a, b) => a + (b || 0), 0);
-      if (totalBuilt > 0) {
-        // Main house / cabin
-        const hx = -10;
-        const hy = 6;
-        svgEl('rect', { x: hx - 9, y: hy - 6, width: 18, height: 12, rx: 2, fill: '#fef3c7' }, g);
-        svgEl('polygon', { points: `${hx - 12},${hy - 6} ${hx},${hy - 15} ${hx + 12},${hy - 6}`, fill: 'url(#roofRed)' }, g);
-        // Warm window glow at dusk/night
-        svgEl('rect', {
-          x: hx - 3,
-          y: hy - 2,
-          width: 6,
-          height: 5,
-          rx: 1,
-          fill: phase.isNight || phase.isDusk ? '#fde047' : '#0284c7'
-        }, g);
-      }
-
-      // Lighthouse Tower if built
-      const lhLvl = isl.buildings.lighthouse || 0;
-      if (lhLvl > 0) {
-        const lx = 20;
-        const ly = -12;
-        if (phase.isNight || phase.isDusk) {
-          svgEl('polygon', {
-            points: `${lx},${ly - 22} ${lx + 92},${ly - 42} ${lx + 92},${ly + 6}`,
-            fill: 'url(#beaconGrad)',
-            class: 'anim-beacon'
-          }, g);
-        }
-        svgEl('polygon', { points: `${lx - 6},${ly + 6} ${lx + 6},${ly + 6} ${lx + 3.5},${ly - 18} ${lx - 3.5},${ly - 18}`, fill: '#f8fafc' }, g);
-        svgEl('rect', { x: lx - 4.2, y: ly - 12, width: 8.4, height: 4, fill: '#ef4444' }, g);
-        svgEl('polygon', { points: `${lx - 5},${ly - 18} ${lx},${ly - 25} ${lx + 5},${ly - 18}`, fill: '#f59e0b' }, g);
-        svgEl('circle', {
-          cx: lx,
-          cy: ly - 19,
-          r: phase.isNight ? 3.5 : 2,
-          fill: '#fef08a',
-          filter: phase.isNight ? 'url(#softGlow)' : 'none'
-        }, g);
-      }
-
-      // Observatory Dome if built
-      if ((isl.buildings.observatory || 0) > 0) {
-        const ox = -24;
-        const oy = 12;
-        svgEl('rect', { x: ox - 7, y: oy - 4, width: 14, height: 8, rx: 1.5, fill: '#e2e8f0' }, g);
-        svgEl('path', { d: `M ${ox - 7} ${oy - 4} A 7 7 0 0 1 ${ox + 7} ${oy - 4} Z`, fill: 'url(#roofBlue)' }, g);
-      }
-
-      // Island Name Pill Badge below island
-      const pillW = Math.max(106, isl.name.length * 7.2 + 24);
-      const pillY = isl.radiusY + 18;
-      const pillG = svgEl('g', { transform: `translate(0, ${pillY})` }, g);
-      svgEl('rect', {
-        x: -pillW / 2,
-        y: -11,
-        width: pillW,
-        height: 22,
-        rx: 11,
-        fill: '#071926',
-        'fill-opacity': '0.84',
-        stroke: isSelected ? '#38bdf8' : 'rgba(255,255,255,0.2)',
-        'stroke-width': isSelected ? '1.6' : '1'
-      }, pillG);
-      const txt = svgEl('text', {
-        x: 0,
-        y: 4,
-        'text-anchor': 'middle',
-        fill: '#f8fafc',
-        'font-size': '11',
-        'font-weight': '700'
-      }, pillG);
-      txt.textContent = isl.name;
-
-      g.addEventListener('click', (e) => {
-        e.stopPropagation();
-        SoundEngine.select();
-        state.selectedIslandId = isl.id;
-        state.activeTab = 'island';
-        saveState();
-        renderAll();
-      });
-    }
-
-    function drawFogIsland(parent, isl) {
-      const g = svgEl('g', {
-        transform: `translate(${isl.x}, ${isl.y})`,
-        style: 'cursor: pointer;'
-      }, parent);
-
-      const isSelected = state.selectedIslandId === isl.id;
-
-      // Dim silhouette hint underneath fog
-      svgEl('ellipse', {
-        cx: 0,
-        cy: 4,
-        rx: isl.radiusX * 0.85,
-        ry: isl.radiusY * 0.8,
-        fill: '#0f172a',
-        opacity: '0.35'
-      }, g);
-
-      // Fluffy vector fog bank
-      svgEl('ellipse', {
-        cx: 0,
-        cy: 0,
-        rx: isl.radiusX + 26,
-        ry: isl.radiusY + 20,
-        fill: 'url(#fogGrad)'
-      }, g);
-      svgEl('circle', { cx: -28, cy: -8, r: 34, fill: '#cbd5e1', opacity: '0.45' }, g);
-      svgEl('circle', { cx: 24, cy: -6, r: 36, fill: '#e2e8f0', opacity: '0.42' }, g);
-      svgEl('circle', { cx: 4, cy: -18, r: 32, fill: '#f1f5f9', opacity: '0.38' }, g);
-
-      // Unknown Island Badge
-      const pillW = 126;
-      const pillY = 6;
-      svgEl('rect', {
-        x: -pillW / 2,
-        y: pillY - 12,
-        width: pillW,
-        height: 24,
-        rx: 12,
-        fill: '#091826',
-        'fill-opacity': '0.88',
-        stroke: isSelected ? '#fbbf24' : 'rgba(226,232,240,0.32)',
-        'stroke-width': isSelected ? '1.8' : '1',
-        'stroke-dasharray': isSelected ? 'none' : '4 3'
-      }, g);
-      const t = svgEl('text', {
-        x: 0,
-        y: pillY + 4,
-        'text-anchor': 'middle',
-        fill: isSelected ? '#fde68a' : '#cbd5e1',
-        'font-size': '11',
-        'font-weight': '700'
-      }, g);
-      t.textContent = '☁️ Неизведанный туман';
-
-      g.addEventListener('click', (e) => {
-        e.stopPropagation();
-        SoundEngine.select();
-        state.selectedIslandId = isl.id;
-        state.activeTab = 'island';
-        saveState();
-        renderAll();
-      });
-    }
-
-    function renderRoutesAndShips() {
-      const routeLayer = document.getElementById('layer-routes');
-      const shipLayer = document.getElementById('layer-ships');
-      if (!routeLayer || !shipLayer) return;
-
-      routeLayer.innerHTML = '';
-      shipLayer.innerHTML = '';
-
-      // Subtle dashed routes between discovered islands
-      const discovered = state.islands.filter((i) => i.discovered);
-      for (let i = 0; i < discovered.length; i++) {
-        for (let j = i + 1; j < discovered.length; j++) {
-          const a = discovered[i];
-          const b = discovered[j];
-          const d = Math.hypot(b.x - a.x, b.y - a.y);
-          if (d < 460) {
-            svgEl('line', {
-              x1: a.x,
-              y1: a.y,
-              x2: b.x,
-              y2: b.y,
-              stroke: '#7dd3fc',
-              'stroke-opacity': '0.14',
-              'stroke-width': '1.6',
-              'stroke-dasharray': '5 7'
-            }, routeLayer);
-          }
-        }
-      }
-
-      // Active ships
-      for (const ship of state.ships) {
-        const fromIsl = state.islands.find((i) => i.id === ship.fromId);
-        const toIsl = state.islands.find((i) => i.id === ship.toId);
-        if (!fromIsl || !toIsl) continue;
-
-        const returning = ship.progress >= 1;
-        const t = returning ? ship.progress - 1 : ship.progress;
-        const startX = returning ? toIsl.x : fromIsl.x;
-        const startY = returning ? toIsl.y : fromIsl.y;
-        const endX = returning ? fromIsl.x : toIsl.x;
-        const endY = returning ? fromIsl.y : toIsl.y;
-
-        // Slight arc curve
-        const midX = (startX + endX) / 2;
-        const midY = (startY + endY) / 2 - 22;
-        const invT = 1 - t;
-        const x = invT * invT * startX + 2 * invT * t * midX + t * t * endX;
-        const y = invT * invT * startY + 2 * invT * t * midY + t * t * endY;
-
-        // Active path highlight
-        svgEl('path', {
-          d: `M ${startX} ${startY} Q ${midX} ${midY} ${endX} ${endY}`,
-          fill: 'none',
-          stroke: returning ? '#34d399' : '#fbbf24',
-          'stroke-opacity': '0.45',
-          'stroke-width': '2.2',
-          'stroke-dasharray': '6 5'
-        }, routeLayer);
-
-        // Detailed SVG Sailboat
-        const sg = svgEl('g', {
-          transform: `translate(${x}, ${y})`,
-          filter: 'url(#islandShadow)'
-        }, shipLayer);
-
-        // Water wake ring
-        svgEl('ellipse', {
-          cx: 0,
-          cy: 6,
-          rx: 15,
-          ry: 5,
-          fill: 'none',
-          stroke: '#e0f2fe',
-          'stroke-opacity': '0.5',
-          'stroke-width': '1.3'
-        }, sg);
-
-        // Hull
-        svgEl('path', {
-          d: 'M -12 1 L 12 1 L 8 7 L -8 7 Z',
-          fill: '#92400e',
-          stroke: '#fbbf24',
-          'stroke-width': '0.8'
-        }, sg);
-
-        // Mast & Sail
-        svgEl('line', { x1: 0, y1: 1, x2: 0, y2: -15, stroke: '#fef3c7', 'stroke-width': '1.6' }, sg);
-        svgEl('path', {
-          d: 'M 1 -14 L 11 -3 L 1 -3 Z',
-          fill: returning ? '#6ee7b7' : '#f8fafc'
-        }, sg);
-        svgEl('path', {
-          d: 'M -1 -11 L -8 -3 L -1 -3 Z',
-          fill: '#e2e8f0'
-        }, sg);
-      }
-    }
-
-    function renderMap() {
-      const islandsLayer = document.getElementById('layer-islands');
-      const overlay = document.getElementById('atmosphere-overlay');
-      if (!islandsLayer) return;
-
-      islandsLayer.innerHTML = '';
-      const phase = getDayPhaseInfo(state.dayTime);
-
-      // Update ocean & atmosphere tint based on time of day
-      const stop1 = document.getElementById('oceanStop1');
-      const stop2 = document.getElementById('oceanStop2');
-      const stop3 = document.getElementById('oceanStop3');
-
-      if (phase.isNight) {
-        if (stop1) stop1.setAttribute('stop-color', '#0c2d48');
-        if (stop2) stop2.setAttribute('stop-color', '#071b2e');
-        if (stop3) stop3.setAttribute('stop-color', '#030d18');
-        if (overlay) overlay.style.background = 'radial-gradient(circle at 75% 15%, rgba(56,189,248,0.08), rgba(2,6,23,0.34))';
-      } else if (phase.isDusk) {
-        if (stop1) stop1.setAttribute('stop-color', '#2b5876');
-        if (stop2) stop2.setAttribute('stop-color', '#193b54');
-        if (stop3) stop3.setAttribute('stop-color', '#0d1f2d');
-        if (overlay) overlay.style.background = 'linear-gradient(135deg, rgba(251,146,60,0.12), rgba(168,85,247,0.08))';
-      } else {
-        if (stop1) stop1.setAttribute('stop-color', '#1b7492');
-        if (stop2) stop2.setAttribute('stop-color', '#114b66');
-        if (stop3) stop3.setAttribute('stop-color', '#0a293c');
-        if (overlay) overlay.style.background = 'radial-gradient(circle at 25% 15%, rgba(254,240,138,0.08), transparent 60%)';
-      }
-
-      for (const isl of state.islands) {
-        if (isl.discovered) {
-          drawIslandArtwork(islandsLayer, isl, phase);
-        } else {
-          drawFogIsland(islandsLayer, isl);
-        }
-      }
-
-      renderRoutesAndShips();
-      applyCameraTransform();
-    }
-
-    function applyCameraTransform() {
-      const camRoot = document.getElementById('camera-root');
-      if (camRoot) {
-        camRoot.setAttribute('transform', `translate(${camera.x}, ${camera.y}) scale(${camera.scale})`);
-      }
-      const zoomBtn = document.getElementById('btn-zoom-reset');
-      if (zoomBtn) {
-        zoomBtn.textContent = `${Math.round(camera.scale * 100)}%`;
-      }
-    }
-
-    // --- HUD & INSPECTOR RENDERING ---
-    function formatCostBadges(costObj) {
-      const items = [];
-      if (costObj.wood) items.push(`🌲 ${costObj.wood}`);
-      if (costObj.stone) items.push(`🪨 ${costObj.stone}`);
-      if (costObj.gold) items.push(`🪙 ${costObj.gold}`);
-      if (costObj.research) items.push(`💠 ${costObj.research}`);
-      return items.length ? items.join(' · ') : 'Бесплатно';
-    }
-
-    function renderHUD() {
-      const rates = calculateRatesPerMinute();
-      document.getElementById('res-wood').textContent = Math.floor(state.resources.wood);
-      document.getElementById('res-stone').textContent = Math.floor(state.resources.stone);
-      document.getElementById('res-gold').textContent = Math.floor(state.resources.gold);
-      document.getElementById('res-research').textContent = Math.floor(state.resources.research);
-
-      document.getElementById('rate-wood').textContent = `+${rates.wood}/м`;
-      document.getElementById('rate-stone').textContent = `+${rates.stone}/м`;
-      document.getElementById('rate-gold').textContent = `+${rates.gold}/м`;
-      document.getElementById('rate-research').textContent = `+${rates.research}/м`;
-
-      document.getElementById('hud-rep').textContent = state.reputation;
-
-      const phase = getDayPhaseInfo(state.dayTime);
-      document.getElementById('phase-icon').textContent = phase.icon;
-      document.getElementById('phase-label').textContent = phase.name;
-      document.getElementById('speed-badge').textContent = `${state.speedMultiplier}x`;
-
-      const cap = getFleetCapacity();
-      document.getElementById('badge-ships').textContent = `${state.ships.length}/${cap}`;
-
-      const readyContracts = CONTRACT_POOL.filter((c) => {
-        if (state.completedContractIds.includes(c.id)) return false;
-        if (c.type === 'spend') return canAfford(c.cost);
-        if (c.type === 'milestone') return c.check(state);
-        return false;
-      }).length;
-      document.getElementById('badge-contracts').textContent = String(readyContracts);
-    }
-
-    function renderInspector() {
-      const container = document.getElementById('inspector-content');
-      if (!container) return;
-
-      // Update active tab styling
-      document.querySelectorAll('.tab-btn').forEach((btn) => {
-        const isActive = btn.dataset.tab === state.activeTab;
-        btn.className = `tab-btn tactile-btn py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border ${
-          isActive
-            ? 'bg-sky-500/25 text-sky-200 border-sky-400/35'
-            : 'text-slate-300 hover:bg-white/5 border-transparent'
-        }`;
-      });
-
-      if (state.activeTab === 'island') {
-        renderIslandTab(container);
-      } else if (state.activeTab === 'expeditions') {
-        renderExpeditionsTab(container);
-      } else if (state.activeTab === 'contracts') {
-        renderContractsTab(container);
-      }
-    }
-
-    function renderIslandTab(container) {
-      const isl = state.islands.find((i) => i.id === state.selectedIslandId) || state.islands[0];
-
-      // Quick island selector pills
-      const pillsHtml = `
-        <div class="flex items-center gap-1.5 overflow-x-auto custom-scroll pb-1">
-          ${state.islands.map((item) => {
-            const active = item.id === isl.id;
-            return `
-              <button data-select-island="${item.id}" class="tactile-btn shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
-                active
-                  ? 'bg-amber-400/20 text-amber-200 border-amber-300/40'
-                  : item.discovered
-                    ? 'bg-slate-900/60 text-slate-300 border-white/10 hover:bg-slate-800/70'
-                    : 'bg-slate-950/50 text-slate-400 border-white/5'
-              }">
-                ${item.discovered ? '🏝️' : '☁️'} ${item.name}
-              </button>
-            `;
-          }).join('')}
-        </div>
-      `;
-
-      if (!isl.discovered) {
-        const affordable = canAfford(isl.mistCost);
-        container.innerHTML = `
-          ${pillsHtml}
-          <div class="rounded-2xl bg-slate-900/70 border border-white/12 p-4 space-y-3">
-            <div class="flex items-center justify-between gap-2">
-              <div>
-                <span class="text-[11px] uppercase tracking-wider font-bold text-amber-300/90">Скрытый сектор</span>
-                <h2 class="text-lg font-extrabold text-white mt-0.5">${isl.name}</h2>
-              </div>
-              <span class="px-2.5 py-1 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold">В тумане</span>
-            </div>
-            <p class="text-xs text-slate-300 leading-relaxed">${isl.subtitle}.</p>
-            <div class="rounded-xl bg-sky-950/45 border border-sky-400/20 p-3 text-xs space-y-1">
-              <div class="font-bold text-sky-200">Ожидаемая особенность: ${isl.landmarkName}</div>
-              <div class="text-sky-200/80">${isl.landmarkBonus}</div>
-            </div>
-            <div class="pt-1 flex items-center justify-between gap-2 flex-wrap">
-              <div class="text-xs font-semibold text-amber-200">
-                Цена разведки: ${formatCostBadges(isl.mistCost)}
-              </div>
-              <button id="btn-discover-island" ${affordable ? '' : 'disabled'} class="tactile-btn px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-extrabold text-xs">
-                Развеять туман
-              </button>
-            </div>
-          </div>
-        `;
-
-        container.querySelectorAll('[data-select-island]').forEach((b) => {
-          b.addEventListener('click', () => {
-            SoundEngine.select();
-            state.selectedIslandId = b.dataset.selectIsland;
-            renderAll();
-          });
-        });
-
-        const discBtn = document.getElementById('btn-discover-island');
-        if (discBtn) {
-          discBtn.addEventListener('click', (e) => discoverIsland(isl.id, e));
-        }
-        return;
-      }
-
-      // Discovered island view: Landmark + Buildings
-      const affinityBadges = [
-        { label: 'Дерево', val: isl.affinity.wood },
-        { label: 'Камень', val: isl.affinity.stone },
-        { label: 'Золото', val: isl.affinity.gold },
-        { label: 'Наука', val: isl.affinity.research }
-      ].map((a) => {
-        const pct = Math.round(a.val * 100);
-        const color = pct >= 130 ? 'text-emerald-300 border-emerald-400/30 bg-emerald-500/10'
-          : pct <= 85 ? 'text-rose-300 border-rose-400/25 bg-rose-500/10'
-          : 'text-slate-200 border-white/10 bg-white/5';
-        return `<span class="px-2 py-0.5 rounded-lg border text-[11px] font-semibold ${color}">${a.label}: ${pct}%</span>`;
-      }).join('');
-
-      const buildingsHtml = Object.values(BUILDING_DEFS).map((def) => {
-        const lvl = isl.buildings[def.id] || 0;
-        const cost = getBuildingCost(def, lvl);
-        const affordable = canAfford(cost);
-
-        return `
-          <div class="rounded-2xl bg-slate-900/65 hover:bg-slate-900/85 border border-white/10 p-3 space-y-2 transition-colors">
-            <div class="flex items-start justify-between gap-2">
-              <div class="flex items-center gap-2.5">
-                <div class="w-10 h-10 rounded-xl bg-slate-800/90 border border-white/10 flex items-center justify-center text-xl shrink-0">${def.icon}</div>
-                <div>
-                  <div class="flex items-center gap-2">
-                    <h4 class="text-sm font-bold text-white">${def.name}</h4>
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-400/15 text-sky-300 border border-sky-300/25">
-                      Ур. ${lvl}
-                    </span>
-                  </div>
-                  <p class="text-[11px] text-slate-300/90 leading-snug mt-0.5">${def.desc}</p>
-                </div>
-              </div>
-            </div>
-            <div class="text-[10px] text-emerald-300/85 bg-emerald-950/35 border border-emerald-400/15 rounded-lg px-2.5 py-1.5">
-              ✨ Синергия: ${def.synergyText}
-            </div>
-            <div class="flex items-center justify-between gap-2 pt-0.5">
-              <span class="text-[11px] font-semibold text-amber-200/95">${formatCostBadges(cost)}</span>
-              <button data-build-id="${def.id}" ${affordable ? '' : 'disabled'} class="tactile-btn px-3 py-1.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-xs">
-                ${lvl === 0 ? 'Построить' : 'Улучшить'}
-              </button>
-            </div>
-          </div>
-        `;
-      }).join('');
-
-      container.innerHTML = `
-        ${pillsHtml}
-        <div class="rounded-2xl bg-slate-900/75 border border-white/12 p-3.5 space-y-2">
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <h2 class="text-base font-extrabold text-white">${isl.name}</h2>
-              <p class="text-xs text-slate-300">${isl.subtitle}</p>
-            </div>
-          </div>
-          <div class="flex flex-wrap gap-1.5 pt-1">${affinityBadges}</div>
-          <div class="rounded-xl bg-amber-500/10 border border-amber-300/25 px-3 py-2 text-[11px]">
-            <span class="font-bold text-amber-200">🏛️ ${isl.landmarkName}:</span>
-            <span class="text-amber-100/85"> ${isl.landmarkBonus}</span>
-          </div>
-        </div>
-        <div class="space-y-2.5">
-          <div class="text-xs font-bold uppercase tracking-wider text-slate-300/80 px-0.5">Постройки и синергии</div>
-          ${buildingsHtml}
-        </div>
-      `;
-
-      container.querySelectorAll('[data-select-island]').forEach((b) => {
-        b.addEventListener('click', () => {
-          SoundEngine.select();
-          state.selectedIslandId = b.dataset.selectIsland;
-          renderAll();
-        });
-      });
-
-      container.querySelectorAll('[data-build-id]').forEach((btn) => {
-        btn.addEventListener('click', (e) => {
-          buildStructure(isl.id, btn.dataset.buildId, e);
-        });
-      });
-    }
-
-    function renderExpeditionsTab(container) {
-      const discovered = state.islands.filter((i) => i.discovered);
-      const cap = getFleetCapacity();
-      const canLaunch = discovered.length >= 2 && state.ships.length < cap;
-
-      const fromOptions = discovered.map((i) => `<option value="${i.id}">${i.name}</option>`).join('');
-      const toOptions = discovered.length > 1
-        ? discovered.slice(1).map((i) => `<option value="${i.id}">${i.name}</option>`).join('')
-        : '';
-
-      const activeShipsHtml = state.ships.length === 0
-        ? `<div class="rounded-2xl bg-slate-900/55 border border-white/10 p-4 text-center text-xs text-slate-300">
-             Сейчас все корабли в гавани. Отправьте бриг в рейс, чтобы заработать золото и исследования.
-           </div>`
-        : state.ships.map((s) => {
-            const fromIsl = state.islands.find((i) => i.id === s.fromId);
-            const toIsl = state.islands.find((i) => i.id === s.toId);
-            const returning = s.progress >= 1;
-            const pct = Math.min(100, Math.round((returning ? s.progress - 1 : s.progress) * 100));
-            return `
-              <div class="rounded-2xl bg-slate-900/75 border border-white/12 p-3 space-y-2">
-                <div class="flex items-center justify-between text-xs">
-                  <span class="font-bold text-white">${s.name}</span>
-                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                    returning ? 'bg-emerald-400/20 text-emerald-300' : 'bg-amber-400/20 text-amber-300'
-                  }">
-                    ${returning ? 'Возвращается с грузом' : 'В пути к цели'}
-                  </span>
-                </div>
-                <div class="text-[11px] text-slate-300">
-                  ${fromIsl ? fromIsl.name : ''} → ${toIsl ? toIsl.name : ''}
-                </div>
-                <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
-                  <div class="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-150" style="width: ${pct}%"></div>
-                </div>
-              </div>
-            `;
-          }).join('');
-
-      container.innerHTML = `
-        <div class="rounded-2xl bg-slate-900/75 border border-white/12 p-3.5 space-y-3">
-          <div class="flex items-center justify-between">
-            <h2 class="text-sm font-extrabold text-white">Новая экспедиция</h2>
-            <span class="text-xs font-bold text-amber-300">Флот: ${state.ships.length} / ${cap}</span>
-          </div>
-
-          ${discovered.length < 2 ? `
-            <p class="text-xs text-sky-200/85 bg-sky-950/40 border border-sky-400/20 rounded-xl p-3">
-              Откройте хотя бы ещё один остров во вкладке «Остров», чтобы проложить морской маршрут.
-            </p>
-          ` : `
-            <div class="grid grid-cols-2 gap-2">
-              <div>
-                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Откуда</label>
-                <select id="exp-from" class="w-full rounded-xl bg-slate-950/90 border border-white/15 px-2.5 py-2 text-xs text-white">
-                  ${fromOptions}
-                </select>
-              </div>
-              <div>
-                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Куда</label>
-                <select id="exp-to" class="w-full rounded-xl bg-slate-950/90 border border-white/15 px-2.5 py-2 text-xs text-white">
-                  ${toOptions}
-                </select>
-              </div>
-            </div>
-            <div>
-              <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Фокус рейса</label>
-              <select id="exp-cargo" class="w-full rounded-xl bg-slate-950/90 border border-white/15 px-2.5 py-2 text-xs text-white">
-                <option value="gold">🪙 Торговая выручка (золото + наука)</option>
-                <option value="wood">🌲 Лесозаготовка и обмен (дерево + золото)</option>
-                <option value="stone">🪨 Каменный караван (камень + золото)</option>
-              </select>
-            </div>
-            <button id="btn-launch-exp" ${canLaunch ? '' : 'disabled'} class="tactile-btn w-full py-2.5 rounded-xl bg-gradient-to-r from-sky-400 to-emerald-400 text-slate-950 font-extrabold text-xs">
-              ⛵ Отправить корабль
-            </button>
-          `}
-        </div>
-
-        <div class="space-y-2">
-          <div class="text-xs font-bold uppercase tracking-wider text-slate-300/80 px-0.5">Корабли в море</div>
-          ${activeShipsHtml}
-        </div>
-      `;
-
-      const launchBtn = document.getElementById('btn-launch-exp');
-      if (launchBtn) {
-        launchBtn.addEventListener('click', () => {
-          const fromVal = document.getElementById('exp-from')?.value;
-          const toVal = document.getElementById('exp-to')?.value;
-          const cargoVal = document.getElementById('exp-cargo')?.value || 'gold';
-          launchExpedition(fromVal, toVal, cargoVal);
-        });
-      }
-    }
-
-    function renderContractsTab(container) {
-      const cardsHtml = CONTRACT_POOL.map((c) => {
-        const done = state.completedContractIds.includes(c.id);
-        let ready = false;
-        let progressLabel = '';
-
-        if (!done) {
-          if (c.type === 'spend') {
-            ready = canAfford(c.cost);
-            progressLabel = formatCostBadges(c.cost);
-          } else if (c.type === 'milestone') {
-            ready = c.check(state);
-            progressLabel = c.progressText(state);
-          }
-        }
-
-        const rewardParts = [];
-        if (c.reward.wood) rewardParts.push(`+${c.reward.wood} 🌲`);
-        if (c.reward.stone) rewardParts.push(`+${c.reward.stone} 🪨`);
-        if (c.reward.gold) rewardParts.push(`+${c.reward.gold} 🪙`);
-        if (c.reward.research) rewardParts.push(`+${c.reward.research} 💠`);
-        if (c.reward.rep) rewardParts.push(`+${c.reward.rep} Реп.`);
-
-        return `
-          <div class="rounded-2xl bg-slate-900/70 border ${done ? 'border-emerald-400/25 opacity-75' : 'border-white/12'} p-3.5 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <h3 class="text-sm font-bold text-white">${c.title}</h3>
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                done ? 'bg-emerald-400/20 text-emerald-300' : 'bg-sky-400/15 text-sky-200'
-              }">
-                ${done ? 'Выполнено' : progressLabel}
-              </span>
-            </div>
-            <p class="text-xs text-slate-300">${c.desc}</p>
-            <div class="flex items-center justify-between gap-2 pt-1">
-              <span class="text-[11px] font-semibold text-emerald-300">Награда: ${rewardParts.join(' · ')}</span>
-              ${done ? '' : `
-                <button data-contract-id="${c.id}" ${ready ? '' : 'disabled'} class="tactile-btn px-3 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs">
-                  ${c.type === 'spend' ? 'Передать' : 'Забрать'}
-                </button>
-              `}
-            </div>
-          </div>
-        `;
-      }).join('');
-
-      container.innerHTML = `
-        <div class="rounded-2xl bg-gradient-to-r from-amber-500/15 to-sky-500/15 border border-amber-300/25 p-3.5 flex items-center justify-between">
-          <div>
-            <div class="text-xs font-extrabold text-amber-200">Репутация архипелага: ${state.reputation}</div>
-            <div class="text-[11px] text-slate-300 mt-0.5">Каждая единица репутации даёт +6% к добыче всех ресурсов.</div>
-          </div>
-          <span class="text-2xl">🏅</span>
-        </div>
-        <div class="space-y-2.5">${cardsHtml}</div>
-      `;
-
-      container.querySelectorAll('[data-contract-id]').forEach((btn) => {
-        btn.addEventListener('click', (e) => {
-          claimContract(btn.dataset.contractId, e);
-        });
-      });
-    }
-
-    function renderAll() {
-      renderHUD();
-      renderMap();
-      renderInspector();
-    }
-
-    // --- SIMULATION LOOP ---
-    let lastFrameTime = performance.now();
-    let saveAccumulator = 0;
-
-    function tick(now) {
-      const rawDt = Math.min(0.25, Math.max(0, (now - lastFrameTime) / 1000));
-      lastFrameTime = now;
-
-      const simDt = rawDt * state.speedMultiplier;
-
-      // Advance day/night cycle (full cycle ~ 140 sim seconds)
-      state.dayTime = (state.dayTime + simDt / 140) % 1;
-
-      // Passive resource generation
-      const rates = calculateRatesPerMinute();
-      state.resources.wood += (rates.wood / 60) * simDt;
-      state.resources.stone += (rates.stone / 60) * simDt;
-      state.resources.gold += (rates.gold / 60) * simDt;
-      state.resources.research += (rates.research / 60) * simDt;
-
-      // Update active ships
-      const completedShips = [];
-      for (const ship of state.ships) {
-        ship.progress += simDt / ship.duration;
-        if (ship.progress >= 2) {
-          completedShips.push(ship);
-        }
-      }
-
-      if (completedShips.length > 0) {
-        state.ships = state.ships.filter((s) => s.progress < 2);
-        for (const doneShip of completedShips) {
-          state.resources.gold += doneShip.payload.gold;
-          state.resources.research += doneShip.payload.research;
-          if (doneShip.payload.cargoType === 'wood') {
-            state.resources.wood += doneShip.payload.bonusResAmount;
-          } else if (doneShip.payload.cargoType === 'stone') {
-            state.resources.stone += doneShip.payload.bonusResAmount;
-          } else {
-            state.resources.gold += Math.round(doneShip.payload.bonusResAmount * 0.6);
-          }
-          state.stats.expeditionsCompleted += 1;
-
-          const toIsl = state.islands.find((i) => i.id === doneShip.toId);
-          const pos = toIsl ? getIslandScreenPos(toIsl) : { x: window.innerWidth * 0.4, y: window.innerHeight * 0.4 };
-          spawnPopup(pos.x, pos.y, `+${doneShip.payload.gold} 🪙 рейс завершён`, 'text-amber-300');
-          showToast(`${doneShip.name} вернулся с грузом (+${doneShip.payload.gold} золота)`);
-        }
-        renderInspector();
-      }
-
-      // Render moving ships & HUD smoothly
-      renderRoutesAndShips();
-      renderHUD();
-
-      // Update day/night atmosphere periodically
-      if (Math.floor((now - simDt * 1000) / 2500) !== Math.floor(now / 2500)) {
-        renderMap();
-      }
-
-      saveAccumulator += rawDt;
-      if (saveAccumulator >= 12) {
-        saveAccumulator = 0;
-        saveState();
-      }
-
-      requestAnimationFrame(tick);
-    }
-
-    // --- EVENT LISTENERS & INITIALIZATION ---
-    function bindEvents() {
-      // Tab switching
-      document.querySelectorAll('.tab-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          SoundEngine.click();
-          state.activeTab = btn.dataset.tab;
-          renderInspector();
-        });
-      });
-
-      // Cycle speed (1x -> 2x -> 4x)
-      document.getElementById('btn-cycle-speed').addEventListener('click', () => {
-        SoundEngine.click();
-        state.speedMultiplier = state.speedMultiplier === 1 ? 2 : state.speedMultiplier === 2 ? 4 : 1;
-        renderHUD();
-        saveState();
-      });
-
-      // Sound toggle
-      document.getElementById('btn-sound').addEventListener('click', () => {
-        const next = !SoundEngine.isEnabled();
-        SoundEngine.setEnabled(next);
-        document.getElementById('sound-on-icon').classList.toggle('hidden', !next);
-        document.getElementById('sound-off-icon').classList.toggle('hidden', next);
-        if (next) SoundEngine.click();
-        showToast(next ? 'Звуковые эффекты включены' : 'Звук выключен');
-      });
-
-      // Reset modal flow
-      const resetModal = document.getElementById('reset-modal');
-      document.getElementById('btn-reset').addEventListener('click', () => {
-        SoundEngine.click();
-        resetModal.classList.remove('hidden');
-        resetModal.classList.add('flex');
-      });
-      document.getElementById('btn-cancel-reset').addEventListener('click', () => {
-        SoundEngine.click();
-        resetModal.classList.add('hidden');
-        resetModal.classList.remove('flex');
-      });
-      document.getElementById('btn-confirm-reset').addEventListener('click', () => {
-        localStorage.removeItem(STORAGE_KEY);
-        state = createDefaultState();
-        camera.x = 0;
-        camera.y = 0;
-        camera.scale = 1;
-        resetModal.classList.add('hidden');
-        resetModal.classList.remove('flex');
-        SoundEngine.build();
-        renderAll();
-        showToast('Архипелаг создан заново');
-      });
-
-      // Zoom controls
-      document.getElementById('btn-zoom-in').addEventListener('click', () => {
-        SoundEngine.click();
-        camera.scale = Math.min(camera.maxScale, +(camera.scale + 0.15).toFixed(2));
-        applyCameraTransform();
-      });
-      document.getElementById('btn-zoom-out').addEventListener('click', () => {
-        SoundEngine.click();
-        camera.scale = Math.max(camera.minScale, +(camera.scale - 0.15).toFixed(2));
-        applyCameraTransform();
-      });
-      document.getElementById('btn-zoom-reset').addEventListener('click', () => {
-        SoundEngine.click();
-        camera.x = 0;
-        camera.y = 0;
-        camera.scale = 1;
-        applyCameraTransform();
-      });
-
-      // Pan & Wheel Zoom on Map Viewport
-      const viewport = document.getElementById('map-viewport');
-      viewport.addEventListener('pointerdown', (e) => {
-        if (e.target.closest('button')) return;
-        camera.isDragging = true;
-        camera.dragStartX = e.clientX;
-        camera.dragStartY = e.clientY;
-        camera.origX = camera.x;
-        camera.origY = camera.y;
-      });
-
-      window.addEventListener('pointermove', (e) => {
-        if (!camera.isDragging) return;
-        camera.x = Math.max(-280, Math.min(280, camera.origX + (e.clientX - camera.dragStartX)));
-        camera.y = Math.max(-200, Math.min(200, camera.origY + (e.clientY - camera.dragStartY)));
-        applyCameraTransform();
-      });
-
-      window.addEventListener('pointerup', () => {
-        camera.isDragging = false;
-      });
-
-      viewport.addEventListener('wheel', (e) => {
-        e.preventDefault();
-        const delta = e.deltaY < 0 ? 0.1 : -0.1;
-        camera.scale = Math.max(camera.minScale, Math.min(camera.maxScale, +(camera.scale + delta).toFixed(2)));
-        applyCameraTransform();
-      }, { passive: false });
-    }
-
-    window.addEventListener('DOMContentLoaded', () => {
-      renderStaticWavesAndAtmosphere();
-      bindEvents();
-      renderAll();
-      showToast('Исследуйте острова, стройте синергии и отправляйте корабли!');
-      requestAnimationFrame(tick);
     });
-  </script>
+    return rates;
+  }
+
+  // Генерация статической векторной сцены (звёзды, волны, острова)
+  function initStaticScene() {
+    const stars = document.getElementById("stars-layer");
+    let starsHtml = "";
+    for (let i = 0; i < 65; i++) {
+      const cx = (i * 211) % 1400;
+      const cy = (i * 137) % 520;
+      const r = (i % 3 === 0) ? 1.8 : 1.1;
+      starsHtml += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#fffbe6" opacity="${0.4 + (i % 5) * 0.12}" />`;
+    }
+    stars.innerHTML = starsHtml;
+
+    const waves = document.getElementById("waves-layer");
+    let wavesHtml = "";
+    for (let i = 0; i < 36; i++) {
+      const x = (i * 193) % 1340 + 20;
+      const y = (i * 119) % 800 + 30;
+      wavesHtml += `<path d="M ${x} ${y} Q ${x + 14} ${y - 4}, ${x + 28} ${y} T ${x + 56} ${y}" fill="none" stroke="#8be4f5" stroke-width="1.3" stroke-opacity="0.16" stroke-linecap="round"/>`;
+    }
+    waves.innerHTML = wavesHtml;
+
+    const sky = document.getElementById("sky-layer");
+    sky.innerHTML = `
+      <g opacity="0.22" fill="#ffffff">
+        <path d="M 180 120 Q 205 95, 240 110 Q 270 90, 300 115 Q 325 120, 315 140 L 175 140 Z" />
+        <path d="M 860 150 Q 890 125, 930 140 Q 965 120, 995 145 Q 1020 152, 1005 170 L 855 170 Z" />
+      </g>
+      <g stroke="#eef8fc" stroke-width="1.8" fill="none" opacity="0.65">
+        <path d="M 460 190 Q 468 182, 476 190 Q 484 182, 492 190" />
+        <path d="M 810 310 Q 817 303, 824 310 Q 831 303, 838 310" />
+      </g>
+    `;
+  }
+
+  function renderLandmark(isl, st) {
+    const x = isl.x, y = isl.y;
+    let svg = "";
+    if (isl.landmark === "palm_grove") {
+      svg += `
+        <g class="palm-sway" transform="translate(${x - 24}, ${y - 12})">
+          <path d="M 0 0 Q -4 -18, 2 -32" stroke="#6b4423" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <path d="M 2 -32 Q -14 -38, -20 -26 M 2 -32 Q 16 -40, 22 -27 M 2 -32 Q -8 -48, 4 -48" stroke="#2e8b57" stroke-width="3" fill="none" stroke-linecap="round"/>
+        </g>
+        <g class="palm-sway" transform="translate(${x + 28}, ${y + 6})">
+          <path d="M 0 0 Q 5 -15, -1 -28" stroke="#6b4423" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+          <path d="M -1 -28 Q -15 -34, -19 -22 M -1 -28 Q 14 -34, 18 -23" stroke="#3aa66b" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+        </g>`;
+    } else if (isl.landmark === "coral_arch") {
+      svg += `<path d="M ${x - 32} ${y - 8} Q ${x - 16} ${y - 36}, ${x} ${y - 8}" fill="none" stroke="#ff7e79" stroke-width="6" stroke-linecap="round"/>`;
+    } else if (isl.landmark === "monolith") {
+      svg += `<polygon points="${x - 10},${y + 6} ${x - 4},${y - 38} ${x + 6},${y - 34} ${x + 12},${y + 6}" fill="#3c4c5e" stroke="#85a3bd" stroke-width="1"/>`;
+    } else if (isl.landmark === "fort_tower") {
+      svg += `<rect x="${x - 26}" y="${y - 26}" width="18" height="22" rx="2" fill="#b85d3b" stroke="#f3d89c" stroke-width="1"/>
+              <polygon points="${x - 28},${y - 26} ${x - 17},${y - 38} ${x - 6},${y - 26}" fill="#e59a24"/>`;
+    } else if (isl.landmark === "stone_rings") {
+      svg += `<circle cx="${x - 16}" cy="${y - 12}" r="12" fill="none" stroke="#a6d4cf" stroke-width="2.5" stroke-dasharray="5 4"/>`;
+    } else if (isl.landmark === "volcano_peak") {
+      svg += `<polygon points="${x - 34},${y + 10} ${x - 8},${y - 42} ${x + 10},${y - 42} ${x + 36},${y + 10}" fill="#4a3836"/>
+              <ellipse cx="${x + 1}" cy="${y - 41}" rx="9" ry="3.5" fill="#ff6a3d" filter="url(#softGlow)"/>`;
+    }
+
+    // Построенный маяк на острове
+    if (st.buildings.lighthouse > 0) {
+      const lx = x + isl.rx * 0.36;
+      const ly = y - isl.ry * 0.25;
+      const showBeam = isNight() || hasRelic("sun_lens");
+      svg += `
+        <g transform="translate(${lx}, ${ly})">
+          ${showBeam ? `<polygon points="0,-26 140,-58 140,6" fill="url(#beamGrad)" class="lighthouse-beam" />` : ""}
+          <polygon points="-5,0 -3,-24 3,-24 5,0" fill="#f5f7fa" stroke="#d94e4e" stroke-width="1"/>
+          <rect x="-4" y="-29" width="8" height="5" rx="1" fill="#ffd166" />
+        </g>`;
+    }
+
+    // Древние руины на острове
+    const rx = x - isl.rx * 0.34;
+    const ry = y + isl.ry * 0.24;
+    svg += `
+      <g transform="translate(${rx}, ${ry})">
+        <rect x="-8" y="-10" width="4" height="10" fill="${st.ruinExcavated ? '#5eead4' : '#8a99a8'}" />
+        <rect x="4" y="-12" width="4" height="12" fill="${st.ruinExcavated ? '#5eead4' : '#8a99a8'}" />
+        <rect x="-10" y="-14" width="20" height="3" fill="${st.ruinExcavated ? '#fde047' : '#6c7a89'}" />
+      </g>`;
+
+    return svg;
+  }
+
+  function renderMap() {
+    // 1. Острова
+    const islandsLayer = document.getElementById("islands-layer");
+    let islandsHtml = "";
+    ISLAND_DEFS.forEach(isl => {
+      const st = state.islands[isl.id];
+      const isSelected = state.selectedIsland === isl.id;
+      if (!st.unlocked) {
+        islandsHtml += `
+          <g class="island-node" data-island="${isl.id}" style="cursor:pointer;">
+            <ellipse cx="${isl.x}" cy="${isl.y}" rx="${isl.rx + 26}" ry="${isl.ry + 20}" fill="#9ab8c7" opacity="0.16" />
+            <ellipse cx="${isl.x}" cy="${isl.y}" rx="${isl.rx}" ry="${isl.ry}" fill="#17384d" stroke="#5d89a1" stroke-dasharray="6 5" stroke-width="2" />
+            <text x="${isl.x}" y="${isl.y - 4}" text-anchor="middle" fill="#a8cbd9" font-size="13" font-weight="700">🌫️ ${isl.name}</text>
+            <text x="${isl.x}" y="${isl.y + 15}" text-anchor="middle" fill="#6894a8" font-size="11">Нажмите для разведки</text>
+          </g>`;
+        return;
+      }
+
+      islandsHtml += `
+        <g class="island-node" data-island="${isl.id}" style="cursor:pointer;">
+          <ellipse cx="${isl.x}" cy="${isl.y}" rx="${isl.rx + 34}" ry="${isl.ry + 26}" fill="url(#shallowWater)" />
+          ${isSelected ? `<ellipse cx="${isl.x}" cy="${isl.y}" rx="${isl.rx + 12}" ry="${isl.ry + 9}" fill="none" stroke="#4ad0c8" stroke-width="2.5" stroke-dasharray="8 5" />` : ""}
+          <ellipse cx="${isl.x}" cy="${isl.y}" rx="${isl.rx}" ry="${isl.ry}" fill="${isl.sand}" />
+          <ellipse cx="${isl.x}" cy="${isl.y - 3}" rx="${isl.rx * 0.78}" ry="${isl.ry * 0.74}" fill="${isl.grass}" />
+          <ellipse cx="${isl.x - 8}" cy="${isl.y - 6}" rx="${isl.rx * 0.45}" ry="${isl.ry * 0.42}" fill="${isl.accent}" opacity="0.45" />
+          ${renderLandmark(isl, st)}
+          <rect x="${isl.x - 66}" y="${isl.y + isl.ry + 6}" width="132" height="22" rx="11" fill="rgba(7,25,38,0.82)" stroke="rgba(145,212,232,0.3)" />
+          <text x="${isl.x}" y="${isl.y + isl.ry + 21}" text-anchor="middle" fill="#eef7fb" font-size="11.5" font-weight="600">${isl.name}</text>
+        </g>`;
+    });
+    islandsLayer.innerHTML = islandsHtml;
+
+    // 2. Маршруты флота
+    const routesLayer = document.getElementById("routes-layer");
+    let routesHtml = "";
+    state.ships.forEach(ship => {
+      if (ship.to) {
+        const a = ISLAND_DEFS.find(i => i.id === ship.from);
+        const b = ISLAND_DEFS.find(i => i.id === ship.to);
+        if (a && b) {
+          routesHtml += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#7ce8df" stroke-width="2" stroke-dasharray="6 6" opacity="0.65" />`;
+        }
+      }
+    });
+    routesLayer.innerHTML = routesHtml;
+
+    // 3. Сундуки после шторма
+    const chestsLayer = document.getElementById("chests-layer");
+    chestsLayer.innerHTML = state.chests.map(c => `
+      <g class="chest-node" data-chest="${c.id}" transform="translate(${c.x}, ${c.y})" style="cursor:pointer;">
+        <circle cx="0" cy="0" r="14" fill="none" stroke="#ffd166" stroke-width="1.8" class="event-pulse" />
+        <rect x="-10" y="-7" width="20" height="14" rx="3" fill="#9c5a25" stroke="#ffd166" stroke-width="1.5" />
+        <line x1="-10" y1="-1" x2="10" y2="-1" stroke="#ffd166" stroke-width="1.5" />
+        <circle cx="0" cy="-1" r="2.2" fill="#ffd166" />
+      </g>`).join("");
+
+    // 4. Случайные морские события
+    const eventsLayer = document.getElementById("events-layer");
+    eventsLayer.innerHTML = state.seaEvents.map(ev => {
+      const icon = ev.kind === "bottle" ? "🍾" : ev.kind === "merchant" ? "⛵" : "🐋";
+      return `
+        <g class="sea-event-node" data-event="${ev.id}" transform="translate(${ev.x}, ${ev.y})" style="cursor:pointer;">
+          <circle cx="0" cy="0" r="16" fill="rgba(74,208,200,0.22)" stroke="#4ad0c8" stroke-width="1.8" class="event-pulse" />
+          <circle cx="0" cy="0" r="14" fill="#0d2f45" stroke="#7ce8df" stroke-width="1.5" />
+          <text x="0" y="5" text-anchor="middle" font-size="14">${icon}</text>
+        </g>`;
+    }).join("");
+
+    // 5. Корабли игрока с индивидуальным классом, цветом паруса и гербом
+    const shipsLayer = document.getElementById("ships-layer");
+    shipsLayer.innerHTML = state.ships.map(ship => {
+      const sailObj = SAIL_COLORS.find(s => s.id === ship.sailColor) || SAIL_COLORS[0];
+      const embObj = EMBLEMS.find(e => e.id === ship.emblem) || EMBLEMS[0];
+      const isSel = state.selectedShipId === ship.id;
+      let shipGraphic = "";
+      if (ship.type === "schooner") {
+        shipGraphic = `
+          <path d="M -16 4 L 16 4 L 11 11 L -11 11 Z" fill="#8c4f2b" stroke="#f3d89c" stroke-width="1" />
+          <path d="M -1 3 L -1 -18 L 13 1 Z" fill="${sailObj.color}" />
+          <path d="M -3 2 L -3 -13 L -13 1 Z" fill="${sailObj.color}" opacity="0.88" />
+          <text x="4" y="-4" font-size="7" fill="#182633" text-anchor="middle">${embObj.symbol}</text>`;
+      } else if (ship.type === "galleon") {
+        shipGraphic = `
+          <path d="M -21 3 L 21 3 L 15 13 L -15 13 Z" fill="#6e381c" stroke="#f5c25b" stroke-width="1.2" />
+          <rect x="-18" y="-3" width="8" height="6" fill="#8a4926" />
+          <path d="M -4 2 L -4 -22 L 14 -2 Z" fill="${sailObj.color}" />
+          <path d="M 8 2 L 8 -16 L 19 -1 Z" fill="${sailObj.color}" opacity="0.9" />
+          <text x="3" y="-7" font-size="8" fill="#182633" text-anchor="middle">${embObj.symbol}</text>`;
+      } else {
+        shipGraphic = `
+          <path d="M -20 4 L 22 4 L 16 12 L -15 12 Z" fill="#465c6e" stroke="#9be3de" stroke-width="1.2" />
+          <rect x="-8" y="-5" width="14" height="9" rx="2" fill="${sailObj.color}" />
+          <rect x="1" y="-13" width="4" height="8" fill="#273642" />
+          <circle cx="3" cy="-17" r="3" fill="#d9edf7" opacity="0.6" />
+          <text x="-1" y="2" font-size="7" fill="#182633" text-anchor="middle">${embObj.symbol}</text>`;
+      }
+      return `
+        <g class="ship-node" data-ship="${ship.id}" transform="translate(${ship.x}, ${ship.y})" style="cursor:pointer;">
+          ${isSel ? `<circle cx="0" cy="2" r="24" fill="none" stroke="#f5c25b" stroke-width="1.6" stroke-dasharray="4 3" />` : ""}
+          ${shipGraphic}
+        </g>`;
+    }).join("");
+  }
+
+  function renderFauna(t) {
+    const faunaLayer = document.getElementById("fauna-layer");
+    const dx = 590 + Math.cos(t * 0.7) * 95;
+    const dy = 260 + Math.sin(t * 0.7) * 65;
+    const d2x = 460 + Math.sin(t * 0.45) * 110;
+    const d2y = 530 + Math.cos(t * 0.45) * 45;
+    faunaLayer.innerHTML = `
+      <g transform="translate(${dx.toFixed(1)}, ${dy.toFixed(1)})" opacity="0.75">
+        <ellipse cx="0" cy="0" rx="5" ry="2.2" fill="#ff9f68" />
+        <ellipse cx="9" cy="4" rx="4.5" ry="2" fill="#ffd166" />
+      </g>
+      <g transform="translate(${d2x.toFixed(1)}, ${d2y.toFixed(1)})" opacity="0.82">
+        <path d="M -10 2 Q 0 -7, 10 2 Q 2 0, -10 2 Z" fill="#78c6e0" />
+      </g>`;
+  }
+
+  function updateEnvironmentVisuals() {
+    const bg = document.getElementById("ocean-bg");
+    const stars = document.getElementById("stars-layer");
+    const rain = document.getElementById("rain-rect");
+    const fog = document.getElementById("fog-rect");
+    const timeBadge = document.getElementById("time-badge");
+    const weatherBadge = document.getElementById("weather-badge");
+
+    const t = state.timeOfDay;
+    if (t >= 0.14 && t < 0.58) {
+      bg.setAttribute("fill", "url(#oceanDay)");
+      stars.setAttribute("opacity", "0");
+      timeBadge.textContent = t < 0.25 ? "🌅 Рассвет" : "☀️ День";
+    } else if (t >= 0.58 && t <= 0.72) {
+      bg.setAttribute("fill", "url(#oceanSunset)");
+      stars.setAttribute("opacity", "0.35");
+      timeBadge.textContent = "🌇 Закат";
+    } else {
+      bg.setAttribute("fill", "url(#oceanNight)");
+      stars.setAttribute("opacity", "0.95");
+      timeBadge.textContent = "🌙 Ночь";
+    }
+
+    const wObj = WEATHER_TYPES.find(w => w.id === state.weather) || WEATHER_TYPES[0];
+    weatherBadge.textContent = `${wObj.icon} ${wObj.name}`;
+    rain.setAttribute("opacity", (state.weather === "rain" || state.weather === "storm") ? "0.85" : "0");
+    fog.setAttribute("opacity", state.weather === "fog" ? "0.22" : (state.weather === "storm" ? "0.14" : "0"));
+  }
+
+  function renderTopBar() {
+    const rates = calcRates();
+    const items = [
+      { key: "coins", icon: "🪙", label: "Монеты" },
+      { key: "wood", icon: "🪵", label: "Дерево" },
+      { key: "stone", icon: "🪨", label: "Камень" },
+      { key: "pearls", icon: "🦪", label: "Жемчуг" },
+      { key: "gems", icon: "💎", label: "Самоцветы" }
+    ];
+    document.getElementById("res-bar").innerHTML = items.map(it => `
+      <div class="res-pill" title="${it.label}">
+        <span>${it.icon} ${Math.floor(state.res[it.key] || 0)}</span>
+        <span class="rate">+${rates[it.key].toFixed(1)}/с</span>
+      </div>`).join("");
+  }
+
+  function formatCostHtml(cost) {
+    const icons = { coins: "🪙", wood: "🪵", stone: "🪨", pearls: "🦪", gems: "💎" };
+    return `<div class="cost-row">` + Object.entries(cost).map(([k, v]) => {
+      const ok = (state.res[k] || 0) >= v;
+      return `<span class="cost-tag ${ok ? "ok" : "no"}">${icons[k] || ""} ${v}</span>`;
+    }).join("") + `</div>`;
+  }
+
+  function renderSidePanel() {
+    const panel = document.getElementById("side-panel");
+    panel.style.display = state.panelOpen ? "flex" : "none";
+    if (!state.panelOpen) return;
+
+    const titleEl = document.getElementById("panel-title");
+    const bodyEl = document.getElementById("panel-body");
+
+    if (state.activeTab === "island") {
+      const isl = ISLAND_DEFS.find(i => i.id === state.selectedIsland) || ISLAND_DEFS[0];
+      const st = state.islands[isl.id];
+      titleEl.textContent = `🏝️ ${isl.name}`;
+
+      if (!st.unlocked) {
+        bodyEl.innerHTML = `
+          <div class="card">
+            <h3>Неизведанный остров</h3>
+            <p>${isl.desc}</p>
+            <p>Отправьте экспедицию первооткрывателей, чтобы рассеять туман и основать поселение.</p>
+            ${formatCostHtml(isl.unlockCost)}
+            <button class="btn gold" id="unlock-island-btn" ${canAfford(isl.unlockCost) ? "" : "disabled"}>🧭 Открыть остров</button>
+          </div>`;
+        document.getElementById("unlock-island-btn")?.addEventListener("click", () => {
+          if (!spend(isl.unlockCost)) return;
+          st.unlocked = true;
+          if (!state.atlas.islands.includes(isl.id)) state.atlas.islands.push(isl.id);
+          playTone(580, 0.25, "triangle", 0.06);
+          toast(`Открыт новый остров: ${isl.name}!`, "#6ee7a8");
+          saveState(); renderAll();
+        });
+        return;
+      }
+
+      const relic = RELIC_DEFS.find(r => r.id === isl.relicId);
+      let html = `
+        <div class="card">
+          <h3>Обзор острова <span style="font-size:11px;color:#4ad0c8;">Специализация: ${isl.specialty}</span></h3>
+          <p>${isl.desc}</p>
+        </div>
+        <div class="card">
+          <h3>🏛️ ${isl.ruinName}</h3>
+          <p>${st.ruinExcavated
+            ? `Раскопки завершены! Обнаружена реликвия: <b>${relic.icon} ${relic.name}</b>.`
+            : `Древние руины скрывают артефакт (${relic.icon} ${relic.name}). Соберите экспедицию для раскопок.`}</p>
+          ${st.ruinExcavated ? "" : `${formatCostHtml(isl.ruinCost)}
+            <button class="btn gold" id="excavate-btn" ${canAfford(isl.ruinCost) ? "" : "disabled"}>⛏️ Провести раскопки</button>`}
+        </div>`;
+
+      BUILDING_DEFS.forEach(bDef => {
+        const lvl = st.buildings[bDef.id] || 0;
+        const cost = getBuildingCost(bDef, lvl);
+        html += `
+          <div class="card">
+            <h3>${bDef.icon} ${bDef.name} <span>Ур. ${lvl}</span></h3>
+            <p>${bDef.desc}</p>
+            ${formatCostHtml(cost)}
+            <button class="btn build-btn" data-b="${bDef.id}" ${canAfford(cost) ? "" : "disabled"}>Построить / Улучшить</button>
+          </div>`;
+      });
+
+      bodyEl.innerHTML = html;
+      document.getElementById("excavate-btn")?.addEventListener("click", () => {
+        if (!spend(isl.ruinCost)) return;
+        st.ruinExcavated = true;
+        if (!state.relics.includes(isl.relicId)) state.relics.push(isl.relicId);
+        playTone(720, 0.35, "sine", 0.07);
+        toast(`Найдена реликвия: ${relic.icon} ${relic.name}!`, "#f5c25b");
+        saveState(); renderAll();
+      });
+      bodyEl.querySelectorAll(".build-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const bId = btn.dataset.b;
+          const bDef = BUILDING_DEFS.find(x => x.id === bId);
+          const cost = getBuildingCost(bDef, st.buildings[bId] || 0);
+          if (!spend(cost)) return;
+          st.buildings[bId] = (st.buildings[bId] || 0) + 1;
+          playTone(480, 0.16, "triangle", 0.05);
+          toast(`Построено: ${bDef.name} (Ур. ${st.buildings[bId]})`);
+          saveState(); renderAll();
+        });
+      });
+    }
+
+    else if (state.activeTab === "shipyard") {
+      titleEl.textContent = "⛵ Верфь и кастомизация флота";
+      const activeShip = state.ships.find(s => s.id === state.selectedShipId) || state.ships[0];
+      const unlockedIslands = ISLAND_DEFS.filter(i => state.islands[i.id].unlocked);
+
+      let html = `
+        <div class="card">
+          <h3>Активный корабль: ${activeShip.name} (${SHIP_CLASSES[activeShip.type].name})</h3>
+          <p>${activeShip.to ? `В пути к: ${ISLAND_DEFS.find(i => i.id === activeShip.to)?.name} (${Math.round(activeShip.progress * 100)}%)` : `Стоит у острова: ${ISLAND_DEFS.find(i => i.id === activeShip.from)?.name}`}</p>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+            ${state.ships.map(s => `<button class="btn ${s.id === activeShip.id ? "active" : ""}" data-select-ship="${s.id}">${SHIP_CLASSES[s.type].icon} ${s.name}</button>`).join("")}
+          </div>
+          <p><b>Отправить в рейс за грузом:</b></p>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+            ${unlockedIslands.filter(i => i.id !== activeShip.from && !activeShip.to).map(i => `
+              <button class="btn sail-to-btn" data-dest="${i.id}">🧭 ${i.name}</button>
+            `).join("") || `<span style="font-size:11px;color:#93b7c8;">Откройте больше островов или дождитесь прибытия судна</span>`}
+          </div>
+          <p><b>Цвет парусов:</b></p>
+          <div class="swatch-row">
+            ${SAIL_COLORS.map(c => `<div class="swatch ${activeShip.sailColor === c.id ? "active" : ""}" data-sail="${c.id}" style="background:${c.color}" title="${c.name}"></div>`).join("")}
+          </div>
+          <p><b>Герб на парусе:</b></p>
+          <div style="display:flex;gap:6px;">
+            ${EMBLEMS.map(e => `<button class="btn ${activeShip.emblem === e.id ? "active" : ""}" data-emb="${e.id}">${e.symbol} ${e.name}</button>`).join("")}
+          </div>
+        </div>`;
+
+      Object.values(SHIP_CLASSES).forEach(sc => {
+        html += `
+          <div class="card">
+            <h3>${sc.icon} ${sc.name} <span style="font-size:11px;color:#4ad0c8;">Трюм x${sc.cargoMult}</span></h3>
+            <p>${sc.desc}</p>
+            ${formatCostHtml(sc.cost)}
+            <button class="btn gold buy-ship-btn" data-stype="${sc.id}" ${canAfford(sc.cost) && state.ships.length < 5 ? "" : "disabled"}>
+              ${state.ships.length >= 5 ? "Достигнут лимит флота (5)" : "Спустить на воду"}
+            </button>
+          </div>`;
+      });
+
+      bodyEl.innerHTML = html;
+
+      bodyEl.querySelectorAll("[data-select-ship]").forEach(b => b.addEventListener("click", () => {
+        state.selectedShipId = b.dataset.selectShip;
+        renderAll();
+      }));
+      bodyEl.querySelectorAll(".sail-to-btn").forEach(b => b.addEventListener("click", () => {
+        if (activeShip.to) return;
+        activeShip.to = b.dataset.dest;
+        activeShip.progress = 0;
+        playTone(420, 0.2, "sine", 0.05);
+        toast(`${activeShip.name} поднял паруса!`);
+        saveState(); renderAll();
+      }));
+      bodyEl.querySelectorAll("[data-sail]").forEach(s => s.addEventListener("click", () => {
+        activeShip.sailColor = s.dataset.sail;
+        saveState(); renderMap(); renderSidePanel();
+      }));
+      bodyEl.querySelectorAll("[data-emb]").forEach(e => e.addEventListener("click", () => {
+        activeShip.emblem = e.dataset.emb;
+        saveState(); renderMap(); renderSidePanel();
+      }));
+      bodyEl.querySelectorAll(".buy-ship-btn").forEach(b => b.addEventListener("click", () => {
+        const sc = SHIP_CLASSES[b.dataset.stype];
+        if (!spend(sc.cost)) return;
+        const names = ["Аврора", "Альбатрос", "Посейдон", "Корсар", "Мираж"];
+        const newShip = {
+          id: "ship_" + Date.now(),
+          name: names[state.ships.length % names.length],
+          type: sc.id, sailColor: "teal", emblem: "anchor",
+          from: "home", to: null, progress: 0, x: 310, y: 450
+        };
+        state.ships.push(newShip);
+        state.selectedShipId = newShip.id;
+        playTone(620, 0.28, "triangle", 0.06);
+        toast(`Новый корабль «${newShip.name}» спущен на воду!`);
+        saveState(); renderAll();
+      }));
+    }
+
+    else if (state.activeTab === "relics") {
+      titleEl.textContent = "🏺 Витрина древних реликвий";
+      bodyEl.innerHTML = RELIC_DEFS.map(r => {
+        const unlocked = hasRelic(r.id);
+        return `
+          <div class="card" style="opacity:${unlocked ? 1 : 0.55}">
+            <h3>${r.icon} ${r.name} <span>${unlocked ? "✅ В коллекции" : "🔒 В руинах"}</span></h3>
+            <p><b>Эффект:</b> ${r.bonus}</p>
+            <p>Местонахождение: ${r.island}</p>
+          </div>`;
+      }).join("");
+    }
+
+    else if (state.activeTab === "atlas") {
+      titleEl.textContent = "📖 Атлас гильдии картографов";
+      bodyEl.innerHTML = `
+        <div class="card">
+          <h3>Открытые острова (${state.atlas.islands.length} / ${ISLAND_DEFS.length})</h3>
+          <div class="grid-2">
+            ${ISLAND_DEFS.map(i => {
+              const ok = state.atlas.islands.includes(i.id);
+              return `<div class="atlas-item ${ok ? "" : "locked"}"><b>${ok ? i.name : "???"}</b><br/>${ok ? i.desc : "Скрыто в тумане"}</div>`;
+            }).join("")}
+          </div>
+        </div>
+        <div class="card">
+          <h3>Наблюдаемая погода (${state.atlas.weathers.length} / ${WEATHER_TYPES.length})</h3>
+          <div class="grid-2">
+            ${WEATHER_TYPES.map(w => {
+              const ok = state.atlas.weathers.includes(w.id);
+              return `<div class="atlas-item ${ok ? "" : "locked"}"><b>${w.icon} ${ok ? w.name : "Не зафиксировано"}</b></div>`;
+            }).join("")}
+          </div>
+        </div>
+        <div class="card">
+          <h3>Морская фауна (${state.atlas.fauna.length} / ${FAUNA_DEFS.length})</h3>
+          <div class="grid-2">
+            ${FAUNA_DEFS.map(f => {
+              const ok = state.atlas.fauna.includes(f.id);
+              return `<div class="atlas-item ${ok ? "" : "locked"}"><b>${ok ? f.name : "Неизвестный вид"}</b><br/>${ok ? f.desc : "Исследуйте открытое море"}</div>`;
+            }).join("")}
+          </div>
+        </div>`;
+    }
+
+    else if (state.activeTab === "contracts") {
+      titleEl.textContent = "📜 Контракты гильдии";
+      const mult = hasRelic("navigator_chrono") ? 1.3 : 1.0;
+      bodyEl.innerHTML = state.contracts.map(c => {
+        const scaledReward = {};
+        Object.entries(c.reward).forEach(([k, v]) => scaledReward[k] = Math.round(v * mult));
+        return `
+          <div class="card">
+            <h3>${c.title} <span>${c.done ? "✅ Выполнен" : "Активен"}</span></h3>
+            <p>Требуется доставить:</p>
+            ${formatCostHtml(c.req)}
+            <p>Награда: ${Object.entries(scaledReward).map(([k, v]) => `${v} ${k}`).join(", ")}</p>
+            ${c.done ? "" : `<button class="btn gold contract-btn" data-cid="${c.id}" ${canAfford(c.req) ? "" : "disabled"}>Сдать контракт</button>`}
+          </div>`;
+      }).join("");
+
+      bodyEl.querySelectorAll(".contract-btn").forEach(b => b.addEventListener("click", () => {
+        const c = state.contracts.find(x => x.id === b.dataset.cid);
+        if (!c || c.done || !spend(c.req)) return;
+        const scaledReward = {};
+        Object.entries(c.reward).forEach(([k, v]) => scaledReward[k] = Math.round(v * mult));
+        gainRes(scaledReward);
+        c.done = true;
+        playTone(660, 0.25, "sine", 0.06);
+        toast(`Контракт «${c.title}» выполнен!`, "#6ee7a8");
+        saveState(); renderAll();
+      }));
+    }
+  }
+
+  function spawnStormChests() {
+    const unlocked = ISLAND_DEFS.filter(i => state.islands[i.id].unlocked);
+    if (!unlocked.length) return;
+    const target = unlocked[Math.floor(Math.random() * unlocked.length)];
+    const angle = Math.random() * Math.PI * 2;
+    state.chests.push({
+      id: "chest_" + Date.now() + Math.random(),
+      x: Math.round(target.x + Math.cos(angle) * (target.rx + 14)),
+      y: Math.round(target.y + Math.sin(angle) * (target.ry + 12))
+    });
+    if (state.chests.length > 4) state.chests.shift();
+    toast("⛈️ После шторма к берегу прибило трофейный сундук!", "#ffd166");
+  }
+
+  function spawnSeaEvent() {
+    if (state.seaEvents.length >= 2) return;
+    const kinds = ["bottle", "merchant", "whale"];
+    const kind = kinds[Math.floor(Math.random() * kinds.length)];
+    state.seaEvents.push({
+      id: "ev_" + Date.now() + Math.random(),
+      kind,
+      x: 240 + Math.floor(Math.random() * 920),
+      y: 180 + Math.floor(Math.random() * 520)
+    });
+    toast("🔭 На горизонте замечено морское событие!");
+  }
+
+  function openSeaEventModal(ev) {
+    const modal = document.getElementById("event-modal");
+    const title = document.getElementById("modal-title");
+    const desc = document.getElementById("modal-desc");
+    const actions = document.getElementById("modal-actions");
+
+    state.seaEvents = state.seaEvents.filter(x => x.id !== ev.id);
+
+    if (ev.kind === "bottle") {
+      title.textContent = "🍾 Бутылка с древней картой";
+      desc.textContent = "Внутри плотно закупоренной бутылки виднеется обрывок пергамента с координатами отмели.";
+      actions.innerHTML = `
+        <button class="btn gold" id="ev-opt-1">Расшифровать координаты (+45 🪙, +6 🦪)</button>
+        <button class="btn" id="ev-opt-2">Передать в Атлас гильдии (+3 💎)</button>`;
+      document.getElementById("ev-opt-1").onclick = () => {
+        gainRes({ coins: 45, pearls: 6 }); modal.classList.remove("open"); renderAll();
+      };
+      document.getElementById("ev-opt-2").onclick = () => {
+        gainRes({ gems: 3 }); modal.classList.remove("open"); renderAll();
+      };
+    } else if (ev.kind === "merchant") {
+      title.textContent = "⛵ Бродячий торговец на плоту";
+      desc.textContent = "Старый мореход предлагает обменять излишки древесины на редкие самоцветы.";
+      actions.innerHTML = `
+        <button class="btn gold" id="ev-opt-1" ${state.res.wood >= 30 ? "" : "disabled"}>Обменять 30 🪵 на 4 💎</button>
+        <button class="btn" id="ev-opt-2">Пожелать попутного ветра (+25 🪙)</button>`;
+      document.getElementById("ev-opt-1").onclick = () => {
+        if (spend({ wood: 30 })) gainRes({ gems: 4 });
+        modal.classList.remove("open"); renderAll();
+      };
+      document.getElementById("ev-opt-2").onclick = () => {
+        gainRes({ coins: 25 }); modal.classList.remove("open"); renderAll();
+      };
+    } else {
+      title.textContent = "🐋 Встреча с синим левиафаном";
+      desc.textContent = "Огромный кит спокойно вынырнул рядом с архипелагом. Команда в восторге от зрелища!";
+      if (!state.atlas.fauna.includes("whale")) state.atlas.fauna.push("whale");
+      actions.innerHTML = `
+        <button class="btn gold" id="ev-opt-1">Занести в Атлас гильдии (+50 🪙, +8 🦪)</button>`;
+      document.getElementById("ev-opt-1").onclick = () => {
+        gainRes({ coins: 50, pearls: 8 }); modal.classList.remove("open"); renderAll();
+      };
+    }
+
+    modal.classList.add("open");
+    saveState();
+    renderMap();
+  }
+
+  function renderAll() {
+    renderTopBar();
+    updateEnvironmentVisuals();
+    renderMap();
+    renderSidePanel();
+  }
+
+  // Обработка кликов по карте SVG
+  document.getElementById("sea-canvas").addEventListener("click", (e) => {
+    const islandEl = e.target.closest(".island-node");
+    if (islandEl) {
+      state.selectedIsland = islandEl.dataset.island;
+      state.activeTab = "island";
+      state.panelOpen = true;
+      document.querySelectorAll(".bottom-dock [data-tab]").forEach(b => b.classList.toggle("active", b.dataset.tab === "island"));
+      playTone(360, 0.1, "sine", 0.04);
+      renderSidePanel();
+      renderMap();
+      return;
+    }
+
+    const chestEl = e.target.closest(".chest-node");
+    if (chestEl) {
+      state.chests = state.chests.filter(c => c.id !== chestEl.dataset.chest);
+      const mult = hasRelic("depth_prism") ? 1.4 : 1.0;
+      const coins = Math.round((40 + Math.random() * 45) * mult);
+      const pearls = Math.round((5 + Math.random() * 6) * mult);
+      gainRes({ coins, pearls });
+      playTone(690, 0.25, "triangle", 0.06);
+      toast(`Сундук открыт: +${coins} 🪙, +${pearls} 🦪!`, "#ffd166");
+      saveState(); renderAll();
+      return;
+    }
+
+    const evEl = e.target.closest(".sea-event-node");
+    if (evEl) {
+      const ev = state.seaEvents.find(x => x.id === evEl.dataset.event);
+      if (ev) openSeaEventModal(ev);
+      return;
+    }
+
+    const shipEl = e.target.closest(".ship-node");
+    if (shipEl) {
+      state.selectedShipId = shipEl.dataset.ship;
+      state.activeTab = "shipyard";
+      state.panelOpen = true;
+      document.querySelectorAll(".bottom-dock [data-tab]").forEach(b => b.classList.toggle("active", b.dataset.tab === "shipyard"));
+      renderSidePanel();
+      renderMap();
+    }
+  });
+
+  // Кнопки управления
+  document.querySelectorAll("[data-speed]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.speed = Number(btn.dataset.speed);
+      document.querySelectorAll("[data-speed]").forEach(b => b.classList.toggle("active", b === btn));
+    });
+  });
+
+  document.getElementById("sound-btn").addEventListener("click", (e) => {
+    state.sound = !state.sound;
+    e.target.textContent = state.sound ? "🔊 Звук" : "🔇 Тихо";
+    if (state.sound) playTone(520, 0.15);
+    saveState();
+  });
+
+  document.querySelectorAll(".bottom-dock [data-tab]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.activeTab = btn.dataset.tab;
+      state.panelOpen = true;
+      document.querySelectorAll(".bottom-dock [data-tab]").forEach(b => b.classList.toggle("active", b === btn));
+      renderSidePanel();
+    });
+  });
+
+  document.getElementById("close-panel").addEventListener("click", () => {
+    state.panelOpen = false;
+    renderSidePanel();
+  });
+
+  document.getElementById("reset-save").addEventListener("click", () => {
+    if (!confirm("Сбросить прогресс и начать «Карманный архипелаг» заново?")) return;
+    localStorage.removeItem(SAVE_KEY);
+    state = createDefaultState();
+    renderAll();
+    toast("Игра сброшена к началу!");
+  });
+
+  // Главный игровой цикл
+  let lastTs = performance.now();
+  let saveTimer = 0;
+  let eventSpawnTimer = 18;
+  let totalTime = 0;
+
+  function tick(now) {
+    const rawDt = Math.min((now - lastTs) / 1000, 0.25);
+    lastTs = now;
+    const dt = rawDt * state.speed;
+    totalTime += dt;
+
+    // 1. Добыча ресурсов
+    const rates = calcRates();
+    Object.entries(rates).forEach(([k, v]) => state.res[k] = (state.res[k] || 0) + v * dt);
+
+    // 2. Цикл дня и ночи
+    state.timeOfDay = (state.timeOfDay + dt * 0.008) % 1;
+
+    // 3. Погода и сундуки после шторма
+    state.weatherTimer -= dt;
+    if (state.weatherTimer <= 0) {
+      const prevWeather = state.weather;
+      const next = WEATHER_TYPES[Math.floor(Math.random() * WEATHER_TYPES.length)];
+      state.weather = next.id;
+      state.weatherTimer = 32 + Math.random() * 25;
+      if (!state.atlas.weathers.includes(next.id)) state.atlas.weathers.push(next.id);
+      toast(`Погода изменилась: ${next.icon} ${next.name}`);
+      if (prevWeather === "storm" && next.id !== "storm") {
+        spawnStormChests();
+      }
+    }
+
+    // 4. Движение кораблей
+    const wObj = WEATHER_TYPES.find(w => w.id === state.weather) || WEATHER_TYPES[0];
+    const relicSpeed = hasRelic("wind_compass") ? 1.35 : 1.0;
+
+    state.ships.forEach(ship => {
+      if (!ship.to) return;
+      const a = ISLAND_DEFS.find(i => i.id === ship.from);
+      const b = ISLAND_DEFS.find(i => i.id === ship.to);
+      if (!a || !b) { ship.to = null; return; }
+
+      const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const sc = SHIP_CLASSES[ship.type];
+      const weatherMult = hasRelic("current_atlas") ? 1.0 : Math.max(wObj.speedMult, sc.stormResist);
+      const pxPerSec = sc.speed * relicSpeed * weatherMult;
+
+      ship.progress += (pxPerSec * dt) / dist;
+      if (ship.progress >= 1) {
+        ship.progress = 0;
+        ship.from = b.id;
+        ship.to = null;
+        ship.x = b.x;
+        ship.y = b.y;
+        const rewardCoins = Math.round((28 + Math.random() * 20) * sc.cargoMult);
+        const rewardSpec = Math.round((12 + Math.random() * 10) * sc.cargoMult);
+        gainRes({ coins: rewardCoins, [b.specialty]: rewardSpec });
+        playTone(540, 0.2, "triangle", 0.05);
+        toast(`⛵ ${ship.name} прибыл в «${b.name}»: +${rewardCoins} 🪙, +${rewardSpec} ${b.specialty}!`);
+        if (state.activeTab === "shipyard") renderSidePanel();
+      } else {
+        ship.x = a.x + (b.x - a.x) * ship.progress;
+        ship.y = a.y + (b.y - a.y) * ship.progress;
+      }
+    });
+
+    // 5. Морские встречи
+    eventSpawnTimer -= dt;
+    if (eventSpawnTimer <= 0) {
+      eventSpawnTimer = 28 + Math.random() * 20;
+      spawnSeaEvent();
+    }
+
+    renderTopBar();
+    updateEnvironmentVisuals();
+    renderFauna(totalTime);
+    renderMap();
+
+    saveTimer += rawDt;
+    if (saveTimer >= 5) {
+      saveTimer = 0;
+      saveState();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  initStaticScene();
+  spawnSeaEvent();
+  renderAll();
+  requestAnimationFrame(tick);
+})();
+</script>
 </body>
 </html>
