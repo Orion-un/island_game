@@ -1438,27 +1438,27 @@
     const h = canvas.height;
     const tod = state.timeOfDay;
 
-    // 1. Вода в стиле Stardew Valley (яркая бирюза, ступенчатая тёмная яма, подводные брёвна и блики)
-    let waterBase = "#1498bf";
-    let waterShallow = "#22b2d6";
-    let waterDeep = "#0e5e7d";
-    let waterDeepEdge = "#094259";
-    let waveHighlight = "#9ef5ff";
-    let waveShadow = "#0d7496";
+    // 1. Вода в точном пиксельном стиле скриншота Stardew Valley
+    let waterBase = "#149cc6";
+    let waterDeepFill = "#0c5c7a";
+    let waterDeepRim = "#084057";
+    let pxBright = "#7eeeff";
+    let pxSoftLight = "#46cde8";
+    let pxSoftDark = "#0e7a9e";
     if (tod >= 0.58 && tod <= 0.72) {
-      waterBase = "#2e6c8e";
-      waterShallow = "#4389ab";
-      waterDeep = "#1a425c";
-      waterDeepEdge = "#102a3d";
-      waveHighlight = "#ffd89b";
-      waveShadow = "#193e54";
+      waterBase = "#2b6c8f";
+      waterDeepFill = "#173f59";
+      waterDeepRim = "#0e2738";
+      pxBright = "#ffe0a3";
+      pxSoftLight = "#69a8c7";
+      pxSoftDark = "#1d4e6b";
     } else if (tod > 0.72 || tod < 0.14) {
-      waterBase = "#0e3b5c";
-      waterShallow = "#17527a";
-      waterDeep = "#082238";
-      waterDeepEdge = "#041424";
-      waveHighlight = "#6fd0f5";
-      waveShadow = "#072136";
+      waterBase = "#0d3a5c";
+      waterDeepFill = "#071f33";
+      waterDeepRim = "#04121f";
+      pxBright = "#78d8ff";
+      pxSoftLight = "#266c96";
+      pxSoftDark = "#082942";
     }
 
     pxRect(0, 0, w, h, waterBase);
@@ -1468,81 +1468,98 @@
     ctx.translate(offsetX + state.camera.tx * baseScale, offsetY + state.camera.ty * baseScale);
     ctx.scale(baseScale * state.camera.scale, baseScale * state.camera.scale);
 
-    // Светлые бирюзовые отмели вокруг островов и центрального моря
-    const shallowZones = [
-      { x: 465, y: 355, rx: 105, ry: 55 },
-      { x: 785, y: 520, rx: 120, ry: 62 },
-      { x: 960, y: 270, rx: 110, ry: 52 },
-      { x: 490, y: 690, rx: 115, ry: 48 }
-    ];
-    shallowZones.forEach(sz => {
-      pxEllipse(sz.x, sz.y, sz.rx, sz.ry, waterShallow);
-    });
-
-    // Ступенчатые глубокие ямы с тёмным контуром (как тёмный участок воды на скриншоте Stardew Valley)
-    const deepPits = [
-      { x: 470, y: 340, rx: 74, ry: 38 },
-      { x: 790, y: 515, rx: 88, ry: 44 },
-      { x: 1010, y: 310, rx: 68, ry: 34 },
-      { x: 470, y: 715, rx: 78, ry: 30 }
-    ];
-    deepPits.forEach(dp => {
-      pxEllipseOutline(dp.x, dp.y, dp.rx + 2, dp.ry + 2, waterDeepEdge, false);
-      pxEllipse(dp.x, dp.y, dp.rx, dp.ry, waterDeep);
-      pxEllipse(dp.x - 6, dp.y - 3, dp.rx * 0.52, dp.ry * 0.48, "rgba(10, 58, 79, 0.42)");
-    });
-
-    // Подводные брёвна, камни и зелёные водоросли (детали как на скриншоте)
-    const logs = [
-      { x: 472, y: 336, angle: 0.42 },
-      { x: 795, y: 512, angle: -0.35 }
-    ];
-    logs.forEach(lg => {
-      ctx.save();
-      ctx.translate(lg.x, lg.y);
-      ctx.rotate(lg.angle);
-      pxRect(-18, -5, 36, 10, "#093c52");
-      pxRect(-17, -4, 34, 8, "#2c7a7b");
-      pxRect(-15, -2, 30, 4, "#3b948e");
-      pxRect(-21, -7, 7, 13, "#2c7a7b");
-      ctx.restore();
-    });
-
-    const underwaterStones = [
-      { x: 440, y: 356 }, { x: 498, y: 325 }, { x: 760, y: 530 },
-      { x: 825, y: 496 }, { x: 990, y: 322 }, { x: 445, y: 722 }
-    ];
-    underwaterStones.forEach(us => {
-      pxRect(us.x - 3, us.y - 2, 6, 4, "#093f57");
-      pxRect(us.x - 2, us.y - 1, 4, 2, "#35859c");
-    });
-
-    // Зелёные кустики подводных водорослей и белые водяные лилии (как на скриншоте)
-    const plants = [
-      { x: 422, y: 324, flower: true },
-      { x: 515, y: 354, flower: false },
-      { x: 742, y: 498, flower: true },
-      { x: 845, y: 532, flower: false },
-      { x: 965, y: 298, flower: true }
-    ];
-    plants.forEach(pl => {
-      pxEllipse(pl.x, pl.y, 6, 4, "#0d596e");
-      pxEllipse(pl.x, pl.y - 1, 5, 3, "#24a865");
-      if (pl.flower) {
-        pxRect(pl.x - 1, pl.y - 4, 3, 3, "#ffffff");
-        pxRect(pl.x, pl.y - 3, 1, 1, "#ffd166");
+    // Ступенчатые глубокие участки воды (резкие пиксельные многоугольники, как на скриншоте)
+    function drawSteppedPit(pts) {
+      // Тёмный пиксельный край снаружи
+      ctx.fillStyle = waterDeepRim;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % pts.length];
+        const steps = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3));
+        for (let s = 0; s <= steps; s++) {
+          const x = Math.round(a[0] + (b[0] - a[0]) * (s / steps));
+          const y = Math.round(a[1] + (b[1] - a[1]) * (s / steps));
+          ctx.fillRect(x - 2, y - 2, 5, 5);
+        }
       }
+      // Заливка глубокой ямы
+      ctx.fillStyle = waterDeepFill;
+      ctx.beginPath();
+      pts.forEach(([px, py], idx) => {
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    drawSteppedPit([
+      [445, 295], [505, 295], [515, 315], [535, 325],
+      [530, 355], [495, 368], [455, 362], [438, 335]
+    ]);
+    drawSteppedPit([
+      [755, 475], [825, 470], [848, 495], [840, 535],
+      [795, 548], [752, 532], [745, 502]
+    ]);
+    drawSteppedPit([
+      [965, 265], [1035, 260], [1052, 292], [1025, 322],
+      [970, 318], [955, 290]
+    ]);
+
+    // Затопленное бревно в глубокой воде (как на скриншоте Stardew Valley)
+    const logX = 476, logY = 328;
+    ctx.fillStyle = "#062b3b";
+    ctx.fillRect(logX - 18, logY - 6, 36, 12);
+    ctx.fillStyle = "#3b7678";
+    ctx.fillRect(logX - 16, logY - 4, 32, 8);
+    ctx.fillStyle = "#245257";
+    ctx.fillRect(logX - 15, logY + 1, 30, 3);
+    ctx.fillStyle = "#529696";
+    ctx.fillRect(logX - 14, logY - 3, 28, 2);
+    // Сучки/отверстия на бревне
+    ctx.fillStyle = "#062b3b";
+    ctx.fillRect(logX - 9, logY - 2, 3, 3);
+    ctx.fillRect(logX + 2, logY - 1, 2, 2);
+    ctx.fillRect(logX + 9, logY - 2, 3, 3);
+    // Торец бревна
+    ctx.fillStyle = "#062b3b";
+    ctx.fillRect(logX - 22, logY - 7, 6, 14);
+    ctx.fillStyle = "#488787";
+    ctx.fillRect(logX - 21, logY - 6, 4, 12);
+
+    // Мелкие пиксельные камешки под водой
+    const pebbles = [
+      [432, 352], [518, 364], [744, 526], [838, 482],
+      [952, 316], [420, 480], [680, 380], [870, 560]
+    ];
+    pebbles.forEach(([px, py]) => {
+      ctx.fillStyle = "#094861";
+      ctx.fillRect(px, py, 4, 3);
+      ctx.fillStyle = "#52b6cc";
+      ctx.fillRect(px + 1, py, 2, 1);
     });
 
-    // Горизонтальные пиксельные блики и рябь по воде (как в Stardew Valley)
-    const waveShift = Math.round(Math.sin(t * 1.4) * 4);
-    for (let i = 0; i < 110; i++) {
-      const wx = ((i * 193) % 1360) + 18 + (i % 2 === 0 ? waveShift : -waveShift);
-      const wy = ((i * 127) % 820) + 18;
-      const len = i % 4 === 0 ? 10 : (i % 2 === 0 ? 6 : 4);
-      pxRect(wx, wy, len, 2, waveHighlight);
-      if (i % 2 === 0) {
-        pxRect(wx + 1, wy + 2, Math.max(2, len - 2), 1, waveShadow);
+    // Пиксельный шум, точечные блики и короткие горизонтальные штрихи по воде (как в Stardew Valley)
+    const drift = Math.round(Math.sin(t * 1.2) * 3);
+    for (let i = 0; i < 240; i++) {
+      const h1 = hash2(i, 17);
+      const h2 = hash2(i, 73);
+      const bx = Math.round(h1 * 1360) + 20 + (i % 2 === 0 ? drift : -drift);
+      const by = Math.round(h2 * 820) + 20;
+
+      if (i % 5 === 0) {
+        // Короткий горизонтальный блик (3-7 px)
+        const len = 3 + (i % 5);
+        ctx.fillStyle = pxBright;
+        ctx.fillRect(bx, by, len, 2);
+      } else if (i % 2 === 0) {
+        // Одиночный или двойной яркий пиксель
+        ctx.fillStyle = pxSoftLight;
+        ctx.fillRect(bx, by, 2, 2);
+      } else {
+        // Тёмно-бирюзовый пиксель глубины/ряби
+        ctx.fillStyle = pxSoftDark;
+        ctx.fillRect(bx, by, 2, 2);
       }
     }
 
