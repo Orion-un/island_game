@@ -30,7 +30,35 @@
     position: relative; width: 100vw; height: 100vh;
     display: flex; flex-direction: column;
   }
-    #labels-overlay {
+      .map-marker-html {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    min-width: 26px;
+    height: 26px;
+    padding: 0 5px;
+    border-radius: 7px;
+    background: #fff6e3;
+    border: 2px solid #3d1d07;
+    box-shadow: inset 0 1px 0 #ffffff, 0 2px 5px rgba(24, 10, 2, 0.42);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    line-height: 1;
+    pointer-events: auto;
+    cursor: pointer;
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+  }
+  .map-marker-html:hover {
+    transform: translate(-50%, -58%) scale(1.12);
+    box-shadow: inset 0 1px 0 #ffffff, 0 0 0 2px #ffd166, 0 4px 8px rgba(24, 10, 2, 0.5);
+  }
+  .map-marker-html.chest {
+    background: #ffe8a3;
+    border-color: #5c2d06;
+  }
+
+  #labels-overlay {
     position: absolute; inset: 0; z-index: 6;
     pointer-events: none; overflow: hidden;
   }
@@ -340,7 +368,7 @@
   const OFFLINE_EFFICIENCY = 0.65;
   const WORLD_W = 1400;
   const WORLD_H = 860;
-  const PIXEL_SCALE = 2; // Виртуальный пиксель 2x2 экранных пикселя для чёткой эстетики Stardew Valley
+  const PIXEL_SCALE = 1; // Чёткий рендер 1:1 с пиксельной детализацией и резкими элементами
 
   const RES_META = {
     coins:  { icon: "🪙", label: "Монеты" },
@@ -387,7 +415,8 @@
   // Палитры островов в тёплой сказочной гамме Stardew Valley (золотистый песок, сочная зелень, красно-коричневые крыши)
   const ISLAND_DEFS = [
     {
-      id: "home", name: "Домашний атолл", x: 310, y: 450, rx: 94, ry: 68,
+      id: "home", name: "Домашний атолл", x: 310, y: 450, rx: 102, ry: 64,
+      shapeSeed: 1.2, lobeAmp: 0.14, lobeFreq: 3,
       sand: "#eab754", sandDark: "#c78e34", grass: "#68b82e", grassLight: "#8ed43b", grassDark: "#45871e",
       roof: "#b8352a", roofDark: "#7d1f18",
       desc: "Уютная лагуна с пресными источниками, мельницей и тихой гаванью.",
@@ -398,7 +427,8 @@
       landmark: "cozy_farm"
     },
     {
-      id: "reef", name: "Изумрудный риф", x: 590, y: 260, rx: 84, ry: 60,
+      id: "reef", name: "Изумрудный риф", x: 590, y: 260, rx: 92, ry: 54,
+      shapeSeed: 2.7, lobeAmp: 0.19, lobeFreq: 4,
       sand: "#f2c66d", sandDark: "#cf9942", grass: "#52b346", grassLight: "#7cd156", grassDark: "#337d32",
       roof: "#c95b2b", roofDark: "#8a3615",
       desc: "Мелководные коралловые сады, кувшинки и богатые жемчужные отмели.",
@@ -409,7 +439,8 @@
       landmark: "coral_arch"
     },
     {
-      id: "basalt", name: "Базальтовый шпиль", x: 650, y: 610, rx: 90, ry: 65,
+      id: "basalt", name: "Базальтовый шпиль", x: 650, y: 610, rx: 80, ry: 74,
+      shapeSeed: 4.1, lobeAmp: 0.16, lobeFreq: 5,
       sand: "#d9b36c", sandDark: "#ab8443", grass: "#699c3e", grassLight: "#8dbd4f", grassDark: "#466e27",
       roof: "#4f6278", roofDark: "#313e4d",
       desc: "Отвесные скалы, рунные камни и древние каменоломни из тёмного базальта.",
@@ -420,7 +451,8 @@
       landmark: "monolith"
     },
     {
-      id: "fort", name: "Торговый форт", x: 930, y: 410, rx: 98, ry: 70,
+      id: "fort", name: "Торговый форт", x: 930, y: 410, rx: 112, ry: 66,
+      shapeSeed: 5.4, lobeAmp: 0.12, lobeFreq: 3,
       sand: "#ebb859", sandDark: "#c48d33", grass: "#72b532", grassLight: "#96d642", grassDark: "#4c821e",
       roof: "#b8352a", roofDark: "#7d1f18",
       desc: "Оживлённый перекрёсток морских путей, дощатых причалов и ремесленных лавок.",
@@ -431,7 +463,8 @@
       landmark: "fort_tower"
     },
     {
-      id: "mist", name: "Туманный архипелаг", x: 1110, y: 210, rx: 86, ry: 62,
+      id: "mist", name: "Туманный архипелаг", x: 1110, y: 210, rx: 94, ry: 58,
+      shapeSeed: 0.8, lobeAmp: 0.21, lobeFreq: 4,
       sand: "#e6c37a", sandDark: "#bd964c", grass: "#4fa36b", grassLight: "#73c288", grassDark: "#327349",
       roof: "#9e3b5c", roofDark: "#69223a",
       desc: "Загадочные островки с гигантскими пятнистыми грибами и зеркальными линзами.",
@@ -442,7 +475,8 @@
       landmark: "mushroom_grove"
     },
     {
-      id: "volcano", name: "Закатный вулкан", x: 1140, y: 630, rx: 98, ry: 72,
+      id: "volcano", name: "Закатный вулкан", x: 1140, y: 630, rx: 96, ry: 76,
+      shapeSeed: 3.5, lobeAmp: 0.15, lobeFreq: 4,
       sand: "#d4a359", sandDark: "#a37432", grass: "#638f39", grassLight: "#85b34b", grassDark: "#3f6121",
       roof: "#9e3324", roofDark: "#691d13",
       desc: "Дымящийся пик с жилами огненных самоцветов в остывшей лаве.",
@@ -721,6 +755,64 @@
     }
   }
 
+  function islandRadiusAt(isl, angle, scaleRx = 1, scaleRy = 1) {
+    const seed = isl.shapeSeed || 1;
+    const amp = isl.lobeAmp || 0.15;
+    const freq = isl.lobeFreq || 3;
+    const mod = 1
+      + Math.sin(angle * freq + seed) * amp
+      + Math.cos(angle * (freq + 2) - seed * 1.7) * (amp * 0.45);
+    return {
+      x: Math.cos(angle) * isl.rx * scaleRx * mod,
+      y: Math.sin(angle) * isl.ry * scaleRy * mod
+    };
+  }
+
+  function pxIslandShape(cx, cy, isl, scaleRx, scaleRy, color) {
+    ctx.fillStyle = color;
+    const steps = 96;
+    for (let i = 0; i < steps; i++) {
+      const a1 = (i / steps) * Math.PI * 2;
+      const a2 = ((i + 1) / steps) * Math.PI * 2;
+      const p1 = islandRadiusAt(isl, a1, scaleRx, scaleRy);
+      const p2 = islandRadiusAt(isl, a2, scaleRx, scaleRy);
+      // Заполняем сектор горизонтальными полосами в пиксельном стиле
+      const minY = Math.round(cy + Math.min(0, p1.y, p2.y));
+      const maxY = Math.round(cy + Math.max(0, p1.y, p2.y));
+      for (let py = minY; py <= maxY; py += 2) {
+        const dy = py - cy;
+        const maxSpan = Math.max(Math.abs(p1.x), Math.abs(p2.x), 4);
+        const ratio = Math.max(0, 1 - (dy * dy) / ((isl.ry * scaleRy * 1.25) ** 2 || 1));
+        const hw = Math.max(2, Math.round(maxSpan * Math.sqrt(ratio)));
+        const midX = Math.round(cx + ((p1.x + p2.x) * 0.5) * 0.35);
+        ctx.fillRect(midX - hw, py, hw * 2, 2);
+      }
+    }
+    // Плотный контур заливки по всему периметру многоугольника
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const a = (i / steps) * Math.PI * 2;
+      const p = islandRadiusAt(isl, a, scaleRx, scaleRy);
+      const px = Math.round(cx + p.x);
+      const py = Math.round(cy + p.y);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function pxIslandOutline(cx, cy, isl, scaleRx, scaleRy, color, dash = false, t = 0) {
+    ctx.fillStyle = color;
+    const steps = 110;
+    for (let i = 0; i < steps; i++) {
+      if (dash && Math.floor((i + t * 8) / 3) % 2 === 1) continue;
+      const a = (i / steps) * Math.PI * 2;
+      const p = islandRadiusAt(isl, a, scaleRx, scaleRy);
+      ctx.fillRect(Math.round(cx + p.x), Math.round(cy + p.y), 2, 2);
+    }
+  }
+
   function pxEllipseOutline(cx, cy, rx, ry, color, dash = false, t = 0) {
     ctx.fillStyle = color;
     const steps = Math.max(48, Math.round((rx + ry) * 1.4));
@@ -733,7 +825,7 @@
     }
   }
 
-  // Текстурированный пиксельный остров с песком, галькой, травой, пучками и цветочками как в Stardew Valley
+  // Текстурированный остров уникальной формы с песком, галькой, травой, пучками и цветочками
   function drawPixelIsland(isl, st, isSelected, t) {
     const x = Math.round(isl.x);
     const y = Math.round(isl.y);
@@ -742,63 +834,59 @@
 
     if (!st.unlocked) {
       const ready = canAfford(isl.unlockCost);
-      // Тёмный силуэт острова под туманом
-      pxEllipse(x, y + 3, rx + 4, ry + 4, "#13475e");
-      pxEllipse(x, y, rx, ry, "#1b5873");
-      pxEllipseOutline(x, y, rx + 2, ry + 2, isSelected ? "#ffd166" : (ready ? "#f5b942" : "#67adc7"), true, t);
+      pxIslandShape(x, y + 3, isl, 1.03, 1.04, "#13475e");
+      pxIslandShape(x, y, isl, 1.0, 1.0, "#1b5873");
+      pxIslandOutline(x, y, isl, 1.02, 1.02, isSelected ? "#ffd166" : (ready ? "#f5b942" : "#67adc7"), true, t);
 
-      // Облака тумана поверх острова
       for (let i = 0; i < 7; i++) {
         const ox = x + Math.cos(i * 1.1 + t * 0.4) * (rx * 0.55);
         const oy = y + Math.sin(i * 1.4 + t * 0.3) * (ry * 0.45);
         pxEllipse(ox, oy, 26 + (i % 3) * 6, 15 + (i % 2) * 4, "rgba(218, 240, 247, 0.28)");
       }
-
       return;
     }
 
-    // 1. Многослойное мелководье (как бирюзовая кромка пруда в Stardew Valley)
-    const ripple = Math.sin(t * 2.2 + x * 0.02) * 2;
-    pxEllipse(x, y + 3, rx + 26 + ripple, ry + 20 + ripple * 0.7, "rgba(77, 224, 217, 0.25)");
-    pxEllipse(x, y + 2, rx + 14, ry + 11, "rgba(128, 242, 232, 0.42)");
-    pxEllipseOutline(x, y + 2, rx + 8 + ripple * 0.5, ry + 6 + ripple * 0.4, "rgba(217, 255, 252, 0.65)", true, t * 0.5);
+    // 1. Многослойное мелководье и береговая пена вокруг контура острова
+    const ripple = Math.sin(t * 2.2 + x * 0.02) * 0.03;
+    pxIslandShape(x, y + 3, isl, 1.24 + ripple, 1.26 + ripple, "rgba(77, 224, 217, 0.26)");
+    pxIslandShape(x, y + 2, isl, 1.13, 1.14, "rgba(136, 245, 236, 0.42)");
+    pxIslandOutline(x, y + 2, isl, 1.09 + ripple, 1.1 + ripple, "rgba(225, 255, 252, 0.72)", true, t * 0.5);
 
     // 2. Тёмно-коричневая обводка берега + золотистый песчаный пляж
-    pxEllipse(x, y + 4, rx + 2, ry + 2, "#694118");
-    pxEllipse(x, y + 2, rx, ry, isl.sandDark);
-    pxEllipse(x, y, rx - 1, ry - 2, isl.sand);
+    pxIslandShape(x, y + 4, isl, 1.02, 1.03, "#694118");
+    pxIslandShape(x, y + 2, isl, 1.0, 1.0, isl.sandDark);
+    pxIslandShape(x, y, isl, 0.99, 0.98, isl.sand);
 
-    // Береговые камушки на песке (характерная деталь из скриншота Stardew Valley)
-    for (let i = 0; i < 26; i++) {
-      const ang = (i / 26) * Math.PI * 2 + (i % 3) * 0.1;
-      const px = Math.round(x + Math.cos(ang) * (rx - 7));
-      const py = Math.round(y + Math.sin(ang) * (ry - 6));
+    // Береговые камушки и ракушки вдоль береговой линии
+    for (let i = 0; i < 28; i++) {
+      const ang = (i / 28) * Math.PI * 2 + (i % 3) * 0.08;
+      const p = islandRadiusAt(isl, ang, 0.9, 0.88);
+      const px = Math.round(x + p.x);
+      const py = Math.round(y + p.y);
       pxRect(px - 2, py - 1, 5, 3, "#7a6d5c");
-      pxRect(px - 1, py - 1, 3, 2, "#b5a998");
+      pxRect(px - 1, py - 1, 3, 2, i % 5 === 0 ? "#ffd6e0" : "#b5a998");
     }
 
     // 3. Сочная зелёная лужайка с тёмно-зелёной кромкой
     const grx = Math.round(rx * 0.78);
     const gry = Math.round(ry * 0.74);
-    pxEllipse(x, y - 1, grx + 2, gry + 2, isl.grassDark);
-    pxEllipse(x, y - 3, grx, gry, isl.grass);
+    pxIslandShape(x, y - 1, isl, 0.79, 0.76, isl.grassDark);
+    pxIslandShape(x, y - 3, isl, 0.77, 0.74, isl.grass);
 
-    // Текстура лужайки: светлые пятна травы, пучки травинок и полевые цветочки
     for (let gx = -grx + 8; gx <= grx - 8; gx += 10) {
       for (let gy = -gry + 8; gy <= gry - 8; gy += 10) {
-        if ((gx * gx) / (grx * grx) + (gy * gy) / (gry * gry) > 0.76) continue;
+        const ang = Math.atan2(gy, gx);
+        const edge = islandRadiusAt(isl, ang, 0.72, 0.69);
+        if ((gx * gx) / ((edge.x || 1) ** 2 + 1) + (gy * gy) / ((edge.y || 1) ** 2 + 1) > 0.85) continue;
         const h = hash2(x + gx, y + gy);
         const wx = x + gx;
         const wy = y - 3 + gy;
         if (h < 0.34) {
-          // Светло-зелёное пятно дёрна
           pxRect(wx - 2, wy - 1, 6, 4, isl.grassLight);
         } else if (h < 0.62) {
-          // Пиксельный пучок травы
           pxRect(wx, wy, 2, 3, isl.grassDark);
           pxRect(wx + 3, wy - 1, 2, 3, isl.grassDark);
         } else if (h > 0.88) {
-          // Маленький садовый цветочек (белый / жёлтый / розовый)
           const petal = h > 0.94 ? "#fff3b0" : (h > 0.91 ? "#ff8fa3" : "#ffffff");
           pxRect(wx, wy, 2, 2, petal);
           pxRect(wx + 2, wy, 2, 2, "#ffd166");
@@ -806,21 +894,17 @@
       }
     }
 
-    // Кувшинки в прибрежной воде (как в пруду на скриншоте)
-    const lilyX = x - rx - 6;
+    // Кувшинки в прибрежной воде
+    const lilyX = x - rx - 8;
     const lilyY = y + 10;
     pxEllipse(lilyX, lilyY, 5, 3, "#3b9c36");
     pxRect(lilyX - 1, lilyY - 1, 2, 2, "#ff9ebb");
 
-    // 4. Выделение выбранного острова
     if (isSelected) {
-      pxEllipseOutline(x, y, rx + 11, ry + 9, "#ffd166", true, t * 1.5);
+      pxIslandOutline(x, y, isl, 1.12, 1.13, "#ffd166", true, t * 1.5);
     }
 
-    // 5. Отрисовка достопримечательностей и построек с сортировкой по глубине Y
     drawIslandStructures(isl, st, t);
-
-    // 6. Подписи островов рендерятся чётким HTML-слоем поверх холста при любом зуме
   }
 
   function drawIslandSign(cx, cy, line1, line2, highlighted) {
@@ -1205,27 +1289,69 @@
     });
   }
 
-  function drawChestsAndEvents(t) {
+  const markerPool = [];
+  function getMarkerEl(idx) {
+    if (!markerPool[idx]) {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "map-marker-html";
+      labelsOverlay.appendChild(el);
+      markerPool[idx] = el;
+    }
+    return markerPool[idx];
+  }
+
+  function syncMarkersOverlay(t) {
+    if (!labelsOverlay) return;
+    let mIdx = 0;
+
     state.chests.forEach(c => {
-      const cx = Math.round(c.x);
-      const cy = Math.round(c.y + Math.sin(t * 3 + c.x) * 1.5);
-      pxEllipseOutline(cx, cy, 13, 9, "#ffd166", true, t * 2);
-      pxRect(cx - 8, cy - 5, 16, 10, "#3d1d07");
-      pxRect(cx - 7, cy - 4, 14, 8, "#b86b28");
-      pxRect(cx - 7, cy - 1, 14, 2, "#ffd166");
+      const el = getMarkerEl(mIdx++);
+      const bob = Math.sin(t * 3 + c.x) * 2;
+      const pos = worldToScreenCss(c.x, c.y + bob);
+      el.className = "map-marker-html chest";
+      el.style.left = `${pos.x.toFixed(1)}px`;
+      el.style.top = `${pos.y.toFixed(1)}px`;
+      el.style.display = "flex";
+      el.textContent = "🧰";
+      el.title = "Трофейный сундук — нажмите, чтобы открыть";
+      el.onclick = (e) => {
+        e.stopPropagation();
+        handleCanvasClick(e.clientX, e.clientY);
+      };
     });
 
     state.seaEvents.forEach(ev => {
-      const ex = Math.round(ev.x);
-      const ey = Math.round(ev.y + Math.sin(t * 2.5 + ev.y) * 2);
-      pxEllipseOutline(ex, ey, 15, 11, "#7ce8df", true, t * 1.8);
-      pxEllipse(ex, ey, 11, 9, "#fff6e3");
-      pxEllipseOutline(ex, ey, 11, 9, "#3d1d07", false);
+      const el = getMarkerEl(mIdx++);
+      const bob = Math.sin(t * 2.5 + ev.y) * 2.5;
+      const pos = worldToScreenCss(ev.x, ev.y + bob);
       const icon = ev.kind === "bottle" ? "🍾" : ev.kind === "merchant" ? "⛵" : "🐋";
-      ctx.font = "11px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(icon, ex, ey + 1);
+      el.className = "map-marker-html";
+      el.style.left = `${pos.x.toFixed(1)}px`;
+      el.style.top = `${pos.y.toFixed(1)}px`;
+      el.style.display = "flex";
+      el.textContent = icon;
+      el.title = "Морское событие — нажмите для взаимодействия";
+      el.onclick = (e) => {
+        e.stopPropagation();
+        openSeaEventModal(ev);
+      };
+    });
+
+    for (let i = mIdx; i < markerPool.length; i++) {
+      markerPool[i].style.display = "none";
+    }
+  }
+
+  function drawChestsAndEvents(t) {
+    // Кольца ряби на воде под сундуками и событиями (сами значки рендерятся чётким HTML-слоем)
+    state.chests.forEach(c => {
+      const pulse = 11 + Math.sin(t * 3 + c.x) * 2;
+      pxEllipseOutline(c.x, c.y + 4, pulse, pulse * 0.65, "rgba(255, 224, 120, 0.75)", true, t * 2);
+    });
+    state.seaEvents.forEach(ev => {
+      const pulse = 13 + Math.sin(t * 2.5 + ev.y) * 2;
+      pxEllipseOutline(ev.x, ev.y + 5, pulse, pulse * 0.65, "rgba(155, 250, 242, 0.78)", true, t * 1.8);
     });
   }
 
@@ -1312,18 +1438,24 @@
     const h = canvas.height;
     const tod = state.timeOfDay;
 
-    // 1. Тёплый бирюзово-лазурный цвет воды (днём — как пруд в Stardew Valley)
-    let waterBase = "#228eb0";
-    let waveHighlight = "#6ee2eb";
-    let waveShadow = "#197291";
+    // 1. Живая многослойная вода как в Stardew Valley (глубокая синева, бирюзовые отмели и блики)
+    let waterBase = "#1c7fa1";
+    let waterDeep = "#146382";
+    let waterCaustic = "rgba(122, 240, 232, 0.22)";
+    let waveHighlight = "#85f2f5";
+    let waveShadow = "#145d7a";
     if (tod >= 0.58 && tod <= 0.72) {
-      waterBase = "#386b8c";
-      waveHighlight = "#f4a261";
-      waveShadow = "#264b66";
+      waterBase = "#346485";
+      waterDeep = "#224663";
+      waterCaustic = "rgba(247, 178, 103, 0.18)";
+      waveHighlight = "#ffd18c";
+      waveShadow = "#1d3c54";
     } else if (tod > 0.72 || tod < 0.14) {
-      waterBase = "#113652";
-      waveHighlight = "#3b7ea1";
-      waveShadow = "#0a2236";
+      waterBase = "#10324d";
+      waterDeep = "#091f33";
+      waterCaustic = "rgba(78, 168, 214, 0.14)";
+      waveHighlight = "#59b5db";
+      waveShadow = "#081a2b";
     }
 
     pxRect(0, 0, w, h, waterBase);
@@ -1333,23 +1465,49 @@
     ctx.translate(offsetX + state.camera.tx * baseScale, offsetY + state.camera.ty * baseScale);
     ctx.scale(baseScale * state.camera.scale, baseScale * state.camera.scale);
 
-    // 2. Подводные отмели и пиксельные волны по океану
-    const shoals = [
-      { x: 455, y: 365, rx: 46, ry: 20 },
-      { x: 785, y: 530, rx: 56, ry: 24 },
-      { x: 1020, y: 315, rx: 44, ry: 18 },
-      { x: 470, y: 690, rx: 60, ry: 22 }
+    // Глубокие океанические впадины и мягкие цветовые переходы воды
+    const deepPatches = [
+      { x: 180, y: 220, rx: 190, ry: 110 },
+      { x: 780, y: 150, rx: 220, ry: 105 },
+      { x: 460, y: 740, rx: 210, ry: 95 },
+      { x: 1260, y: 430, rx: 180, ry: 140 }
     ];
-    shoals.forEach(s => {
-      pxEllipse(s.x, s.y, s.rx, s.ry, "rgba(72, 219, 212, 0.22)");
+    deepPatches.forEach(p => {
+      pxEllipse(p.x, p.y, p.rx, p.ry, waterDeep);
+      pxEllipse(p.x, p.y, p.rx * 0.65, p.ry * 0.65, "rgba(16, 82, 108, 0.25)");
     });
 
+    // 2. Подводные песчаные отмели, световые каустики и рябь по воде
+    const shoals = [
+      { x: 455, y: 365, rx: 52, ry: 22 },
+      { x: 785, y: 530, rx: 64, ry: 26 },
+      { x: 1020, y: 315, rx: 48, ry: 20 },
+      { x: 470, y: 690, rx: 66, ry: 24 },
+      { x: 840, y: 240, rx: 44, ry: 18 },
+      { x: 960, y: 650, rx: 54, ry: 22 }
+    ];
+    shoals.forEach((s, idx) => {
+      const sway = Math.sin(t * 1.6 + idx) * 2;
+      pxEllipse(s.x + sway, s.y, s.rx, s.ry, "rgba(72, 224, 214, 0.24)");
+      pxEllipseOutline(s.x + sway, s.y, s.rx * 0.72, s.ry * 0.72, waterCaustic, true, t * 0.7 + idx);
+    });
+
+    // Световые блики-каустики на воде
+    for (let k = 0; k < 42; k++) {
+      const kx = ((k * 239 + Math.round(Math.sin(t * 1.1 + k) * 6)) % 1340) + 30;
+      const ky = ((k * 157 + Math.round(Math.cos(t * 0.9 + k) * 4)) % 800) + 30;
+      pxRect(kx, ky, 4, 1, waterCaustic);
+      pxRect(kx + 5, ky + 1, 3, 1, waterCaustic);
+    }
+
+    // Двухцветная рябь волн (светлый гребень + тёмная тень под ним как в Stardew Valley)
     const waveShift = Math.round(Math.sin(t * 1.4) * 5);
-    for (let i = 0; i < 65; i++) {
+    for (let i = 0; i < 95; i++) {
       const wx = ((i * 193) % 1360) + 20 + (i % 2 === 0 ? waveShift : -waveShift);
       const wy = ((i * 127) % 820) + 20;
-      pxRect(wx, wy, 10, 2, waveHighlight);
-      pxRect(wx + 2, wy + 2, 6, 1, waveShadow);
+      const len = i % 3 === 0 ? 12 : 8;
+      pxRect(wx, wy, len, 2, waveHighlight);
+      pxRect(wx + 1, wy + 2, len - 2, 1, waveShadow);
     }
 
     // 3. Пунктирные морские маршруты кораблей
@@ -2012,6 +2170,7 @@
 
   function renderAll() {
     syncIslandLabels();
+    syncMarkersOverlay(totalTime);
     renderTopBar();
     updateEnvironmentVisuals();
     applyCamera();
