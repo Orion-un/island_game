@@ -30,9 +30,9 @@
   }
   #sea-canvas {
     position: absolute; inset: 0; width: 100%; height: 100%;
-    display: block; cursor: grab;
+    display: block; cursor: grab; touch-action: none;
   }
-  #sea-canvas:active { cursor: grabbing; }
+  #sea-canvas.panning { cursor: grabbing; }
 
   /* Верхняя панель */
   .top-bar {
@@ -57,11 +57,11 @@
     font-size: 11px; color: var(--success); font-weight: 500;
   }
   .controls-top {
-    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
   }
   .badge-env {
     display: flex; align-items: center; gap: 6px;
-    padding: 6px 12px; border-radius: 999px;
+    padding: 6px 11px; border-radius: 999px;
     background: rgba(20, 56, 80, 0.85);
     border: 1px solid var(--panel-border);
     font-size: 12px; font-weight: 600;
@@ -70,7 +70,7 @@
     border: 1px solid var(--panel-border);
     background: rgba(22, 60, 86, 0.85);
     color: var(--text-main);
-    padding: 6px 12px; border-radius: 10px;
+    padding: 6px 11px; border-radius: 10px;
     font-size: 12px; font-weight: 600;
     cursor: pointer; transition: 0.18s ease;
   }
@@ -88,7 +88,7 @@
     color: #241400; border-color: #ffd97d;
   }
 
-  /* Нижняя навигация и боковые панели */
+  /* Боковая панель контекста */
   .side-panel {
     position: absolute; top: 68px; right: 16px; bottom: 72px;
     width: 360px; max-width: calc(100vw - 32px);
@@ -134,7 +134,7 @@
     backdrop-filter: var(--glass);
   }
 
-  /* Лог событий и уведомления */
+  /* Всплывающие уведомления */
   .toast-stack {
     position: absolute; bottom: 74px; left: 16px; z-index: 15;
     display: flex; flex-direction: column; gap: 6px; max-width: 310px;
@@ -148,6 +148,7 @@
     border-right: 1px solid var(--panel-border);
     border-bottom: 1px solid var(--panel-border);
     font-size: 12px; box-shadow: 0 8px 20px rgba(0,0,0,0.35);
+    transition: opacity 0.3s ease;
     animation: slideIn 0.25s ease;
   }
   @keyframes slideIn {
@@ -173,7 +174,7 @@
   .modal-card p { margin: 0 0 14px; font-size: 13px; color: var(--text-muted); line-height: 1.5; }
   .modal-actions { display: flex; flex-direction: column; gap: 8px; }
 
-  /* Сетка Атласа и Витрины */
+  /* Сетка Атласа и палитра парусов */
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .atlas-item {
     padding: 9px; border-radius: 12px;
@@ -220,12 +221,16 @@
 </head>
 <body>
 <div id="app">
-  <!-- Верхняя панель ресурсов и среды -->
+  <!-- Верхняя панель ресурсов, масштаба и среды -->
   <div class="top-bar">
     <div class="resources" id="res-bar"></div>
     <div class="controls-top">
       <div class="badge-env" id="time-badge">☀️ День</div>
       <div class="badge-env" id="weather-badge">🌤️ Ясно</div>
+      <button class="btn" id="zoom-out" title="Отдалить">−</button>
+      <div class="badge-env" id="zoom-badge">100%</div>
+      <button class="btn" id="zoom-in" title="Приблизить">+</button>
+      <button class="btn" id="zoom-reset" title="Сбросить масштаб">⌖</button>
       <button class="btn active" data-speed="1">1x</button>
       <button class="btn" data-speed="2">2x</button>
       <button class="btn" data-speed="4">4x</button>
@@ -273,41 +278,25 @@
       </pattern>
     </defs>
 
-    <!-- Фон океана -->
+    <!-- Фон океана остаётся снаружи камеры для бесшовного зума -->
     <rect id="ocean-bg" x="0" y="0" width="1400" height="860" fill="url(#oceanDay)" />
 
-    <!-- Звёзды ночью -->
-    <g id="stars-layer" opacity="0"></g>
-
-    <!-- Волны и коралловые тени -->
-    <g id="waves-layer" class="wave-anim"></g>
-
-    <!-- Маршруты флота -->
-    <g id="routes-layer"></g>
-
-    <!-- Острова -->
-    <g id="islands-layer"></g>
-
-    <!-- Морская фауна (рыбы, дельфины) -->
-    <g id="fauna-layer"></g>
-
-    <!-- Выброшенные на берег сундуки после шторма -->
-    <g id="chests-layer"></g>
-
-    <!-- Случайные морские события (бутылки, плот торговца, кит) -->
-    <g id="events-layer"></g>
-
-    <!-- Корабли игрока -->
-    <g id="ships-layer"></g>
-
-    <!-- Птицы и облака -->
-    <g id="sky-layer"></g>
-
-    <!-- Погодные эффекты (туман, дождь, молнии) -->
-    <g id="weather-layer" pointer-events="none">
-      <rect id="rain-rect" x="-60" y="-60" width="1520" height="980" fill="url(#rainPattern)" class="rain-layer" opacity="0" />
-      <rect id="fog-rect" x="0" y="0" width="1400" height="860" fill="#cbe3ed" opacity="0" />
-      <rect id="lightning-rect" x="0" y="0" width="1400" height="860" fill="#ffffff" opacity="0" />
+    <!-- Слой камеры для масштабирования и панорамирования -->
+    <g id="camera-layer">
+      <g id="stars-layer" opacity="0"></g>
+      <g id="waves-layer" class="wave-anim"></g>
+      <g id="routes-layer"></g>
+      <g id="islands-layer"></g>
+      <g id="fauna-layer"></g>
+      <g id="chests-layer"></g>
+      <g id="events-layer"></g>
+      <g id="ships-layer"></g>
+      <g id="sky-layer"></g>
+      <g id="weather-layer" pointer-events="none">
+        <rect id="rain-rect" x="-60" y="-60" width="1520" height="980" fill="url(#rainPattern)" class="rain-layer" opacity="0" />
+        <rect id="fog-rect" x="0" y="0" width="1400" height="860" fill="#cbe3ed" opacity="0" />
+        <rect id="lightning-rect" x="0" y="0" width="1400" height="860" fill="#ffffff" opacity="0" />
+      </g>
     </g>
   </svg>
 
@@ -333,7 +322,7 @@
     <button class="btn" id="reset-save" title="Начать заново">🔄 Сброс</button>
   </div>
 
-  <!-- Модальное окно морских событий -->
+  <!-- Модальное окно морских встреч -->
   <div class="modal-backdrop" id="event-modal">
     <div class="modal-card">
       <h2 id="modal-title">Морская встреча</h2>
@@ -345,7 +334,9 @@
 
 <script>
 (() => {
-  const SAVE_KEY = "pocket_archipelago_v2_full";
+  const SAVE_KEY = "pocket_archipelago_v2_zoom";
+  const MIN_ZOOM = 0.65;
+  const MAX_ZOOM = 2.6;
 
   const ISLAND_DEFS = [
     {
@@ -481,9 +472,10 @@
       res: { coins: 120, wood: 75, stone: 40, pearls: 8, gems: 2 },
       speed: 1,
       sound: false,
-      timeOfDay: 0.25, // 0..1
+      timeOfDay: 0.25,
       weather: "clear",
       weatherTimer: 45,
+      camera: { scale: 1, tx: 0, ty: 0 },
       selectedIsland: "home",
       activeTab: "island",
       panelOpen: true,
@@ -526,7 +518,10 @@
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return createDefaultState();
       const parsed = JSON.parse(raw);
-      return Object.assign(createDefaultState(), parsed);
+      const def = createDefaultState();
+      return Object.assign(def, parsed, {
+        camera: Object.assign(def.camera, parsed.camera || {})
+      });
     } catch {
       return createDefaultState();
     }
@@ -535,7 +530,52 @@
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch {}
   }
 
-  // Простой Web Audio синтезатор атмосферы
+  // Камера: масштабирование и панорамирование
+  const svgCanvas = document.getElementById("sea-canvas");
+
+  function clientToSvgPoint(clientX, clientY) {
+    const pt = svgCanvas.createSVGPoint();
+    pt.x = clientX;
+    pt.y = clientY;
+    const ctm = svgCanvas.getScreenCTM();
+    return ctm ? pt.matrixTransform(ctm.inverse()) : { x: 700, y: 430 };
+  }
+
+  function clampCamera() {
+    const cam = state.camera;
+    cam.scale = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, cam.scale));
+    const maxPanX = 520 * Math.max(1, cam.scale);
+    const maxPanY = 340 * Math.max(1, cam.scale);
+    cam.tx = Math.min(maxPanX, Math.max(-maxPanX, cam.tx));
+    cam.ty = Math.min(maxPanY, Math.max(-maxPanY, cam.ty));
+  }
+
+  function applyCamera() {
+    clampCamera();
+    const { scale, tx, ty } = state.camera;
+    const layer = document.getElementById("camera-layer");
+    if (layer) {
+      layer.setAttribute("transform", `translate(${tx.toFixed(2)}, ${ty.toFixed(2)}) scale(${scale.toFixed(3)})`);
+    }
+    const badge = document.getElementById("zoom-badge");
+    if (badge) badge.textContent = `${Math.round(scale * 100)}%`;
+  }
+
+  function zoomAt(factor, clientX, clientY) {
+    const cam = state.camera;
+    const prevScale = cam.scale;
+    const nextScale = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, prevScale * factor));
+    if (nextScale === prevScale) return;
+
+    const p = clientToSvgPoint(clientX, clientY);
+    const worldX = (p.x - cam.tx) / prevScale;
+    const worldY = (p.y - cam.ty) / prevScale;
+    cam.scale = nextScale;
+    cam.tx = p.x - worldX * nextScale;
+    cam.ty = p.y - worldY * nextScale;
+    applyCamera();
+  }
+
   let audioCtx = null;
   function playTone(freq = 440, dur = 0.14, type = "sine", vol = 0.04) {
     if (!state.sound) return;
@@ -613,7 +653,6 @@
     return rates;
   }
 
-  // Генерация статической векторной сцены (звёзды, волны, острова)
   function initStaticScene() {
     const stars = document.getElementById("stars-layer");
     let starsHtml = "";
@@ -674,7 +713,6 @@
               <ellipse cx="${x + 1}" cy="${y - 41}" rx="9" ry="3.5" fill="#ff6a3d" filter="url(#softGlow)"/>`;
     }
 
-    // Построенный маяк на острове
     if (st.buildings.lighthouse > 0) {
       const lx = x + isl.rx * 0.36;
       const ly = y - isl.ry * 0.25;
@@ -687,7 +725,6 @@
         </g>`;
     }
 
-    // Древние руины на острове
     const rx = x - isl.rx * 0.34;
     const ry = y + isl.ry * 0.24;
     svg += `
@@ -701,7 +738,6 @@
   }
 
   function renderMap() {
-    // 1. Острова
     const islandsLayer = document.getElementById("islands-layer");
     let islandsHtml = "";
     ISLAND_DEFS.forEach(isl => {
@@ -732,7 +768,6 @@
     });
     islandsLayer.innerHTML = islandsHtml;
 
-    // 2. Маршруты флота
     const routesLayer = document.getElementById("routes-layer");
     let routesHtml = "";
     state.ships.forEach(ship => {
@@ -746,7 +781,6 @@
     });
     routesLayer.innerHTML = routesHtml;
 
-    // 3. Сундуки после шторма
     const chestsLayer = document.getElementById("chests-layer");
     chestsLayer.innerHTML = state.chests.map(c => `
       <g class="chest-node" data-chest="${c.id}" transform="translate(${c.x}, ${c.y})" style="cursor:pointer;">
@@ -756,7 +790,6 @@
         <circle cx="0" cy="-1" r="2.2" fill="#ffd166" />
       </g>`).join("");
 
-    // 4. Случайные морские события
     const eventsLayer = document.getElementById("events-layer");
     eventsLayer.innerHTML = state.seaEvents.map(ev => {
       const icon = ev.kind === "bottle" ? "🍾" : ev.kind === "merchant" ? "⛵" : "🐋";
@@ -768,7 +801,6 @@
         </g>`;
     }).join("");
 
-    // 5. Корабли игрока с индивидуальным классом, цветом паруса и гербом
     const shipsLayer = document.getElementById("ships-layer");
     shipsLayer.innerHTML = state.ships.map(ship => {
       const sailObj = SAIL_COLORS.find(s => s.id === ship.sailColor) || SAIL_COLORS[0];
@@ -979,7 +1011,7 @@
             ${SAIL_COLORS.map(c => `<div class="swatch ${activeShip.sailColor === c.id ? "active" : ""}" data-sail="${c.id}" style="background:${c.color}" title="${c.name}"></div>`).join("")}
           </div>
           <p><b>Герб на парусе:</b></p>
-          <div style="display:flex;gap:6px;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
             ${EMBLEMS.map(e => `<button class="btn ${activeShip.emblem === e.id ? "active" : ""}" data-emb="${e.id}">${e.symbol} ${e.name}</button>`).join("")}
           </div>
         </div>`;
@@ -1190,12 +1222,48 @@
   function renderAll() {
     renderTopBar();
     updateEnvironmentVisuals();
+    applyCamera();
     renderMap();
     renderSidePanel();
   }
 
-  // Обработка кликов по карте SVG
-  document.getElementById("sea-canvas").addEventListener("click", (e) => {
+  // Перетаскивание карты + клики по объектам без срабатывания после панорамирования
+  let dragState = { active: false, moved: false, startX: 0, startY: 0, origTx: 0, origTy: 0 };
+
+  svgCanvas.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    dragState = {
+      active: true, moved: false,
+      startX: e.clientX, startY: e.clientY,
+      origTx: state.camera.tx, origTy: state.camera.ty
+    };
+    svgCanvas.classList.add("panning");
+  });
+
+  window.addEventListener("pointermove", (e) => {
+    if (!dragState.active) return;
+    const dx = e.clientX - dragState.startX;
+    const dy = e.clientY - dragState.startY;
+    if (Math.hypot(dx, dy) > 5) dragState.moved = true;
+    if (!dragState.moved) return;
+
+    const svgDelta = clientToSvgPoint(e.clientX, e.clientY);
+    const svgStart = clientToSvgPoint(dragState.startX, dragState.startY);
+    state.camera.tx = dragState.origTx + (svgDelta.x - svgStart.x);
+    state.camera.ty = dragState.origTy + (svgDelta.y - svgStart.y);
+    applyCamera();
+  });
+
+  window.addEventListener("pointerup", () => {
+    if (!dragState.active) return;
+    dragState.active = false;
+    svgCanvas.classList.remove("panning");
+    setTimeout(() => { dragState.moved = false; }, 0);
+  });
+
+  svgCanvas.addEventListener("click", (e) => {
+    if (dragState.moved) return;
+
     const islandEl = e.target.closest(".island-node");
     if (islandEl) {
       state.selectedIsland = islandEl.dataset.island;
@@ -1239,7 +1307,60 @@
     }
   });
 
-  // Кнопки управления
+  // Масштабирование колесом мыши и кнопками
+  svgCanvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
+    zoomAt(factor, e.clientX, e.clientY);
+  }, { passive: false });
+
+  document.getElementById("zoom-in").addEventListener("click", () => {
+    const rect = svgCanvas.getBoundingClientRect();
+    zoomAt(1.2, rect.left + rect.width / 2, rect.top + rect.height / 2);
+  });
+
+  document.getElementById("zoom-out").addEventListener("click", () => {
+    const rect = svgCanvas.getBoundingClientRect();
+    zoomAt(1 / 1.2, rect.left + rect.width / 2, rect.top + rect.height / 2);
+  });
+
+  document.getElementById("zoom-reset").addEventListener("click", () => {
+    state.camera = { scale: 1, tx: 0, ty: 0 };
+    applyCamera();
+    saveState();
+  });
+
+  // Пинч-зум двумя пальцами
+  let lastPinchDist = null;
+  svgCanvas.addEventListener("touchstart", (e) => {
+    if (e.touches.length === 2) {
+      dragState.active = false;
+      lastPinchDist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+    }
+  }, { passive: true });
+
+  svgCanvas.addEventListener("touchmove", (e) => {
+    if (e.touches.length === 2 && lastPinchDist) {
+      e.preventDefault();
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+      const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      zoomAt(dist / lastPinchDist, midX, midY);
+      lastPinchDist = dist;
+    }
+  }, { passive: false });
+
+  svgCanvas.addEventListener("touchend", () => {
+    lastPinchDist = null;
+  });
+
+  // Кнопки скорости, звука, вкладок и сброса
   document.querySelectorAll("[data-speed]").forEach(btn => {
     btn.addEventListener("click", () => {
       state.speed = Number(btn.dataset.speed);
@@ -1288,14 +1409,11 @@
     const dt = rawDt * state.speed;
     totalTime += dt;
 
-    // 1. Добыча ресурсов
     const rates = calcRates();
     Object.entries(rates).forEach(([k, v]) => state.res[k] = (state.res[k] || 0) + v * dt);
 
-    // 2. Цикл дня и ночи
     state.timeOfDay = (state.timeOfDay + dt * 0.008) % 1;
 
-    // 3. Погода и сундуки после шторма
     state.weatherTimer -= dt;
     if (state.weatherTimer <= 0) {
       const prevWeather = state.weather;
@@ -1309,7 +1427,6 @@
       }
     }
 
-    // 4. Движение кораблей
     const wObj = WEATHER_TYPES.find(w => w.id === state.weather) || WEATHER_TYPES[0];
     const relicSpeed = hasRelic("wind_compass") ? 1.35 : 1.0;
 
@@ -1343,7 +1460,6 @@
       }
     });
 
-    // 5. Морские встречи
     eventSpawnTimer -= dt;
     if (eventSpawnTimer <= 0) {
       eventSpawnTimer = 28 + Math.random() * 20;
