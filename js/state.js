@@ -1,6 +1,6 @@
 // Состояние игры, сохранение, колонизация, рост населения, налоги и переработка
 
-const SEA_EVENT_TTL = 60; // Секунд до исчезновения нетронутого морского события
+const SEA_EVENT_TTL = 60;
 const MAX_OFFLINE_SEC = 6 * 3600;
 const OFFLINE_EFFICIENCY = 0.65;
 
@@ -214,7 +214,6 @@ function getTotalPopulation() {
   );
 }
 
-// Уровень жизни колонии (0..100): рыба, уровень жизни/благоустройства и здание переработки
 function getIslandLivingScore(islId) {
   const st = state.islands[islId];
   if (!st || !st.colonized || (st.population || 0) <= 0) return 0;
@@ -360,8 +359,6 @@ function excavateIslandRuin(islId) {
   return true;
 }
 
-// Скорости в ед./сек для HUD и оффлайн-начислений:
-// золото (gold) идёт только с налогов колоний; самоцветы (gems) — за руины, артефакты и морские открытия
 function calcRatesForState(stObj) {
   const rates = { wood: 0, stone: 0, pearl: 0, fish: 0, gold: 0, gems: 0 };
   const wMult = stObj.weather === "rain" ? 1.15 : (stObj.weather === "fog" ? 0.9 : 1.0);
@@ -384,10 +381,7 @@ function calcRatesForState(stObj) {
       rates.fish += st.population * 0.04;
     }
 
-    // Налоги с жителей
     rates.gold += st.population * (0.09 + (st.livingLv || 1) * 0.03);
-
-    // Расход рыбы на питание жителей
     rates.fish -= st.population * 0.05;
   });
 
@@ -398,7 +392,6 @@ function calcRates() {
   return calcRatesForState(state);
 }
 
-// Рост населения колоний при хорошем уровне жизни
 function growColoniesPopulation(dt) {
   ISLAND_DEFS.forEach(isl => {
     const st = state.islands[isl.id];
@@ -406,7 +399,7 @@ function growColoniesPopulation(dt) {
 
     const livingScore = getIslandLivingScore(isl.id);
     if (livingScore >= 55 && st.population < 25) {
-      const ratePerSec = (livingScore - 40) * 0.045; // % роста в секунду
+      const ratePerSec = (livingScore - 40) * 0.045;
       st.growthProgress = (st.growthProgress || 0) + ratePerSec * dt;
       if (st.growthProgress >= 100) {
         st.growthProgress -= 100;
