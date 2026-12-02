@@ -2,62 +2,43 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Карманный архипелаг — Стратегийное издание</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Карманный архипелаг</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <div id="app">
-    <div class="top-bar">
-      <div class="resources" id="res-bar"></div>
-      <div class="controls-top">
-        <div class="badge-env" id="time-badge">☀️ День</div>
-        <div class="badge-env" id="weather-badge">🌤️ Ясно</div>
-        <button class="btn" id="zoom-out" title="Отдалить">−</button>
-        <div class="badge-env" id="zoom-badge">100%</div>
-        <button class="btn" id="zoom-in" title="Приблизить">+</button>
-        <button class="btn" id="zoom-reset" title="Сбросить масштаб">⌖</button>
-        <button class="btn active" data-speed="1">1x</button>
-        <button class="btn" data-speed="2">2x</button>
-        <button class="btn" data-speed="4">4x</button>
-        <button class="btn" id="sound-btn" title="Звуки моря и ветра">🔇 Тихо</button>
+    <header class="hud-top">
+      <div class="hud-title">🏝️ Карманный архипелаг</div>
+      <div id="resource-bar" class="resource-bar"></div>
+      <div class="hud-meta">
+        <span id="clock-badge" class="badge">☀️ День 1 · 12:00</span>
+        <span id="weather-badge" class="badge">🌤️ Ясно</span>
+        <span id="zoom-badge" class="badge">100%</span>
+        <button id="btn-reset-save" class="btn-mini" type="button" title="Сбросить прогресс">↺</button>
       </div>
-    </div>
+    </header>
 
-    <canvas id="sea-canvas"></canvas>
-    <div id="labels-overlay"></div>
+    <main class="viewport">
+      <canvas id="sea-canvas"></canvas>
+      <div id="labels-overlay" class="labels-overlay"></div>
 
-    <div class="side-panel" id="side-panel">
-      <div class="panel-header">
-        <h2 id="panel-title">🏝️ Остров</h2>
-        <button class="btn" id="close-panel">✕</button>
+      <div class="zoom-controls">
+        <button id="btn-zoom-in" class="zoom-btn" type="button" title="Приблизить">+</button>
+        <button id="btn-zoom-out" class="zoom-btn" type="button" title="Отдалить">−</button>
+        <button id="btn-zoom-reset" class="zoom-btn" type="button" title="Сбросить вид">⌖</button>
       </div>
-      <div class="panel-body" id="panel-body"></div>
-    </div>
 
-    <div class="toast-stack" id="toast-stack"></div>
+      <aside id="inspector" class="inspector hidden"></aside>
+    </main>
 
-    <div class="bottom-dock">
-      <button class="btn active" data-tab="goal">🌟 Великий маяк</button>
-      <button class="btn" data-tab="island">🏝️ Остров и руины</button>
-      <button class="btn" data-tab="shipyard">⛵ Верфь и флот</button>
-      <button class="btn" data-tab="relics">🏺 Реликвии</button>
-      <button class="btn" data-tab="atlas">📖 Атлас гильдии</button>
-      <button class="btn" data-tab="contracts">📜 Контракты</button>
-      <button class="btn" id="reset-save" title="Начать заново">🔄 Сброс</button>
-    </div>
-
-    <div class="modal-backdrop" id="event-modal">
-      <div class="modal-card">
-        <h2 id="modal-title">Морская встреча</h2>
-        <p id="modal-desc"></p>
-        <div class="modal-actions" id="modal-actions"></div>
-      </div>
-    </div>
+    <footer class="hud-bottom">
+      <div id="log-strip" class="log-strip">Добро пожаловать! Выберите остров или нажмите на событие в море.</div>
+    </footer>
   </div>
 
   <script src="js/data.js"></script>
-  <script src="js/state.js"></script>
+  <script src="js/simulation.js"></script>
   <script src="js/render.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>
