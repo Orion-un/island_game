@@ -499,7 +499,6 @@ function drawChestsAndEvents25D(t) {
   });
 }
 
-// Рябь от капель дождя на поверхности воды
 function drawRainRipples25D() {
   if (!Array.isArray(state.ripples) || !state.ripples.length) return;
   ctx.save();
@@ -552,22 +551,36 @@ function syncIslandLabels() {
     const st = state.islands[isl.id];
     const isSelected = state.selectedIsland === isl.id;
     let wx = isl.x;
-    let wy = isl.y + isl.ry + 18;
+    let wy = isl.y + isl.ry + 22;
     let mainText = `${RES_META[isl.specialty]?.icon || ""} ${isl.name}`;
-    let subText = st.colonized ? `👥 ${st.population} жит.` : "Не колонизирован";
+    let subText = "Нет жителей — добыча 0";
+    let supplyHtml = "";
 
     if (!st.unlocked) {
       const ready = canAfford(isl.unlockCost);
       wy = isl.y - 4;
       mainText = `🌫️ ${isl.name}`;
       subText = ready ? "✨ Готово к разведке" : "Нажмите для разведки";
+    } else if (st.colonized && (st.population || 0) > 0) {
+      const supply = getIslandFoodSupply(isl.id);
+      const col = getFoodSupplyColor(supply);
+      const prod = calcIslandProduction(isl, st);
+      const specIcon = RES_META[isl.specialty]?.icon || "";
+      const specRateStr = isl.specialty === "fish"
+        ? `🐟 +${prod.fishCaught.toFixed(2)}/с`
+        : `${specIcon} +${prod.specialtyNet.toFixed(2)}/с · 🐟 +${prod.fishCaught.toFixed(2)}/с`;
+      subText = `👥 ${st.population} · ${specRateStr}`;
+      supplyHtml = `
+        <div class="food-bar-wrap" title="Снабжение едой (рыбой): ${supply}%">
+          <div class="food-bar-fill" style="width:${supply}%;background:${col}"></div>
+        </div>`;
     }
 
     const pos = worldToScreenCss(wx, wy);
     el.style.left = `${pos.x.toFixed(1)}px`;
     el.style.top = `${pos.y.toFixed(1)}px`;
     el.classList.toggle("selected", isSelected || (!st.unlocked && canAfford(isl.unlockCost)));
-    const nextHtml = subText ? `${mainText}<span class="sub-status">${subText}</span>` : mainText;
+    const nextHtml = `${mainText}${subText ? `<span class="sub-status">${subText}</span>` : ""}${supplyHtml}`;
     if (el.dataset.html !== nextHtml) {
       el.dataset.html = nextHtml;
       el.innerHTML = nextHtml;
