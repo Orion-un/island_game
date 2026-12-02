@@ -1,4 +1,4 @@
-// Интерфейс пользователя: ресурсы и люди, колонизация, переработка, события и маяк
+// Интерфейс пользователя: ресурсы и люди, колонизация, переработка и события
 
 let audioCtx = null;
 
@@ -106,7 +106,7 @@ function renderInspector() {
         <div class="insp-title">🌫️ ${isl.name}</div>
         <button class="insp-close" id="btn-close-insp" type="button">✕</button>
       </div>
-      <div class="insp-sub">Профиль: <b>${specMeta.icon} ${specMeta.label}</b>. Отправьте корабль на разведку.</div>
+      <div class="insp-sub">Профиль: <b>${specMeta.icon} ${specMeta.label}</b> · Цех: <b>${proc.icon} ${proc.name}</b>. Отправьте корабль на разведку.</div>
       <div class="action-row">
         <button class="btn btn-accent" id="btn-recon-isl" type="button" ${idleShip && canAfford(isl.unlockCost) ? "" : "disabled"}>
           🧭 Разведать (${formatResList(isl.unlockCost)})
@@ -136,21 +136,25 @@ function renderInspector() {
   const livCost = getLivingUpgradeCost(st);
   const procCost = getProcessorUpgradeCost(isl, st);
   const otherColonies = ISLAND_DEFS.filter(o => o.id !== isl.id && state.islands[o.id]?.colonized);
+  const growthHint = livingScore < 55
+    ? "Рост населения начнётся при уровне жизни от 55% и наличии рыбы"
+    : ((st.population || 0) >= 25 ? "Достигнут предел колонии (25 жит.)" : "Население растёт при хорошем уровне жизни");
 
   panel.innerHTML = `
     <div class="insp-head">
       <div class="insp-title">${specMeta.icon} ${isl.name}</div>
       <button class="insp-close" id="btn-close-insp" type="button">✕</button>
     </div>
-    <div class="insp-sub">Специализация: <b>${specMeta.label}</b> · Переработка: <b>${proc.icon} ${proc.name}</b></div>
+    <div class="insp-sub">Добыча: <b>${specMeta.label}</b> · Переработка: <b>${proc.icon} ${proc.name}</b> (${proc.outputLabel})</div>
     <div class="stats-grid">
       <div class="stat-box">Жители<strong>👥 ${st.population || 0} чел.</strong></div>
       <div class="stat-box">Уровень жизни<strong>💚 ${livingScore}% (ур. ${st.livingLv || 1})</strong></div>
       <div class="stat-box">Добыча<strong>${specMeta.icon} Ур. ${st.extractionLv || 1}</strong></div>
       <div class="stat-box">Рост населения<strong>📈 ${Math.floor(st.growthProgress || 0)}%</strong></div>
     </div>
+    <div class="section-note">${growthHint}</div>
     <div class="section-block">
-      <div class="section-label">Колонизация (свободно: 👥 ${state.freePeople || 0})</div>
+      <div class="section-label">Колонизация и переселение (свободно: 👥 ${state.freePeople || 0})</div>
       <div class="action-row">
         <button class="btn btn-accent" id="insp-send-3" type="button" ${(state.freePeople || 0) > 0 ? "" : "disabled"}>+3 жителя</button>
         <button class="btn" id="insp-send-6" type="button" ${(state.freePeople || 0) > 0 ? "" : "disabled"}>+6 жителей</button>
@@ -162,14 +166,14 @@ function renderInspector() {
         </div>` : ""}
     </div>
     <div class="section-block">
-      <div class="section-label">Показатели и переработка</div>
+      <div class="section-label">Показатели и цех переработки</div>
       <div class="action-row">
         <button class="btn" id="insp-up-ext" type="button" ${st.colonized && canAfford(extCost) ? "" : "disabled"}>⛏️ Добыча (${formatResList(extCost)})</button>
         <button class="btn" id="insp-up-liv" type="button" ${st.colonized && canAfford(livCost) ? "" : "disabled"}>🏡 Жизнь (${formatResList(livCost)})</button>
       </div>
       <div class="action-row">
         <button class="btn btn-accent" id="insp-up-proc" type="button" ${st.colonized && canAfford(procCost) ? "" : "disabled"}>
-          ${proc.icon} ${(st.processorLv || 0) === 0 ? "Построить" : "Улучшить"} ${proc.name} (${formatResList(procCost)})
+          ${proc.icon} ${(st.processorLv || 0) === 0 ? "Построить" : "Улучшить"} ${proc.name} ур. ${(st.processorLv || 0) + 1} (${formatResList(procCost)})
         </button>
       </div>
     </div>
