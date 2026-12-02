@@ -301,7 +301,7 @@ function tick(now) {
         gainRes({ gems: 1 });
         spawnBuildParticles(b.x, b.y, "#ffd166", 20);
         playTone(640, 0.28, "triangle", 0.06);
-        toast(`🏝️ ${ship.name} открыл «${b.name}» (+1 💎)! Можно отправлять людей для колонизации.`, "#26783a");
+        toast(`🏝️ ${ship.name} открыл «${b.name}» (+1 💎)! Заселите жителей, чтобы начать добычу.`, "#26783a");
         saveState();
         renderAll();
       } else {
