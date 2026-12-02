@@ -166,8 +166,9 @@ function renderInspector() {
   const st = state.islands[isl.id];
   const specMeta = RES_META[isl.specialty];
   const proc = SPECIALTY_PROCESSOR[isl.specialty];
-  const researchShip = getResearchShip();
-  const shipBusy = isShipBusy(researchShip);
+  const freeShips = getFreeShips("research");
+  const researchShip = freeShips[0] || getResearchShip();
+  const shipBusy = freeShips.length === 0;
   panel.classList.remove("hidden");
 
   if (!st.unlocked) {
@@ -176,8 +177,8 @@ function renderInspector() {
         <div class="insp-title">🌫️ ${isl.name}</div>
         <button class="insp-close" id="btn-close-insp" type="button">✕</button>
       </div>
-      <div class="insp-sub">Профиль: <b>${specMeta.icon} ${specMeta.label}</b> · Цех: <b>${proc.icon} ${proc.name}</b>. Исследовательский корабль откроет остров, после чего вы сможете построить на нём морской порт и корабли.</div>
-      <div class="section-note">Статус ${researchShip ? researchShip.name : "корабля"}: <b>${getShipStatusText(researchShip)}</b></div>
+      <div class="insp-sub">Профиль: <b>${specMeta.icon} ${specMeta.label}</b> · Цех: <b>${proc.icon} ${proc.name}</b>. Свободный корабль откроет остров, после чего вы сможете построить на нём морской порт и корабли.</div>
+      <div class="section-note">Свободных кораблей: <b>${freeShips.length} из ${state.ships.length}</b>${researchShip ? ` · Готов к выходу: <b>${researchShip.name}</b> (${getShipStatusText(researchShip)})` : ""}</div>
       <div class="action-row">
         <button class="btn btn-accent" id="btn-recon-isl" type="button" ${researchShip && !shipBusy && canAfford(isl.unlockCost) ? "" : "disabled"}>
           🧭 Отправить на разведку (${formatResList(isl.unlockCost)})
@@ -318,25 +319,38 @@ function claimSeaEventReward(ev) {
 }
 
 function handleSeaEventClick(ev) {
-  const ship = getResearchShip();
-  if (!ship) return;
+  if (!ev) return;
 
-  if (ev.claimedByShipId && ev.claimedByShipId !== ship.id) {
-    toast(`🧭 К событию «${ev.label}» уже идёт корабль.`, "#e69d24");
-    return;
+  if (ev.claimedByShipId) {
+    const claimer = (state.ships || []).find(s => s.id === ev.claimedByShipId);
+    if (claimer && isShipBusy(claimer)) {
+      if (claimer.missionType === "event" && claimer.eventId === ev.id) {
+        toast(`🧭 ${claimer.name} уже плывёт к «${ev.label}» — дождитесь прибытия и возврата.`, "#1f8a7c");
+      } else {
+        toast(`🧭 К событию «${ev.label}» уже идёт ${claimer.name}.`, "#e69d24");
+      }
+      return;
+    }
+    ev.claimedByShipId = null;
   }
 
-  if (ship.missionType === "event" && ship.eventId === ev.id) {
-    toast(`🧭 ${ship.name} уже плывёт к «${ev.label}» — дождитесь прибытия и возврата.`, "#1f8a7c");
-    return;
-  }
-
-  if (isShipBusy(ship)) {
-    toast(`🧭 ${ship.name} сейчас в другом рейсе — событие не пропадёт сразу, если успеет дойти!`, "#e69d24");
+  const ship = pickAvailableShipForMission("research");
+  if (!ship) {
+    toast("🧭 Все корабли сейчас в рейсе — дождитесь возвращения любого корабля.", "#e69d24");
     return;
   }
 
   sendResearchShipToEvent(ev);
+}
+
+function handleCanvasEventHit(wx, wy, extraRadius = 10) {
+  if (typeof findSeaEventAtWorldPos !== "function") return null;
+  const ev = findSeaEventAtWorldPos(wx, wy, extraRadius);
+  if (ev) {
+    handleSeaEventClick(ev);
+    return ev;
+  }
+  return null;
 }
 
 function renderAll() {
