@@ -1,6 +1,7 @@
 // Состояние игры, экономика, морские порты, постройка кораблей и маршруты
 
 const SEA_EVENT_TTL = 60;
+const SEA_EVENT_HIT_RADIUS = 38;
 const MAX_OFFLINE_SEC = 6 * 3600;
 const OFFLINE_EFFICIENCY = 0.65;
 
@@ -243,12 +244,51 @@ function getPortIslands() {
   return ISLAND_DEFS.filter(isl => islandHasPort(isl.id));
 }
 
-function getResearchShip() {
-  return state.ships.find(s => (s.shipRole || s.type) === "research") || state.ships[0] || null;
-}
-
 function isShipBusy(ship) {
   return Boolean(ship && (ship.missionType || ship.to || ship.returning || (ship.toX !== null && ship.toY !== null)));
+}
+
+function getFreeShips(preferredRole = null) {
+  const free = (state.ships || []).filter(s => !isShipBusy(s));
+  if (!preferredRole) return free;
+  return [...free].sort((a, b) => {
+    const aMatch = (a.shipRole || a.type) === preferredRole ? 0 : 1;
+    const bMatch = (b.shipRole || b.type) === preferredRole ? 0 : 1;
+    return aMatch - bMatch;
+  });
+}
+
+function pickAvailableShipForMission(preferredRole = null) {
+  const selected = (state.ships || []).find(s => s.id === state.selectedShipId);
+  if (selected && !isShipBusy(selected)) {
+    return selected;
+  }
+  const ordered = getFreeShips(preferredRole);
+  return ordered[0] || null;
+}
+
+function getResearchShip() {
+  return pickAvailableShipForMission("research")
+    || (state.ships || []).find(s => (s.shipRole || s.type) === "research")
+    || (state.ships || [])[0]
+    || null;
+}
+
+function findSeaEventAtWorldPos(wx, wy, extraRadius = 0) {
+  const events = state.seaEvents || [];
+  let best = null;
+  let bestDist = Infinity;
+  events.forEach(ev => {
+    const dx = wx - ev.x;
+    const dy = (wy - ev.y) * 1.18;
+    const dist = Math.hypot(dx, dy);
+    const hitR = (ev.hitRadius || SEA_EVENT_HIT_RADIUS) + extraRadius;
+    if (dist <= hitR && dist < bestDist) {
+      best = ev;
+      bestDist = dist;
+    }
+  });
+  return best;
 }
 
 function startShipLeg(ship, targetX, targetY, {
@@ -275,14 +315,16 @@ function startShipLeg(ship, targetX, targetY, {
 function sendResearchShipToIsland(islId) {
   const isl = ISLAND_DEFS.find(i => i.id === islId);
   const st = state.islands[islId];
-  const ship = getResearchShip();
-  if (!isl || !st || st.unlocked || !ship) return false;
-  if (isShipBusy(ship)) {
-    if (typeof toast === "function") toast(`🧭 ${ship.name} уже в рейсе — дождитесь возвращения.`, "#e69d24");
+  if (!isl || !st || st.unlocked) return false;
+
+  const ship = pickAvailableShipForMission("research");
+  if (!ship) {
+    if (typeof toast === "function") toast("🧭 Все корабли сейчас в рейсе — дождитесь возвращения любого судна.", "#e69d24");
     return false;
   }
   if (!spend(isl.unlockCost)) return false;
 
+  state.selectedShipId = ship.id;
   const targetX = isl.x;
   const targetY = isl.y + isl.ry + 8;
   startShipLeg(ship, targetX, targetY, {
@@ -298,17 +340,23 @@ function sendResearchShipToIsland(islId) {
 }
 
 function sendResearchShipToEvent(ev) {
-  const ship = getResearchShip();
-  if (!ev || !ship) return false;
-  if (ev.claimedByShipId && ev.claimedByShipId !== ship.id) {
-    if (typeof toast === "function") toast(`🧭 К событию уже идёт корабль.`, "#e69d24");
-    return false;
+  if (!ev) return false;
+  if (ev.claimedByShipId) {
+    const claimer = (state.ships || []).find(s => s.id === ev.claimedByShipId);
+    if (claimer && isShipBusy(claimer)) {
+      if (typeof toast === "function") toast(`🧭 К событию уже идёт ${claimer.name}.`, "#e69d24");
+      return false;
+    }
+    ev.claimedByShipId = null;
   }
-  if (isShipBusy(ship)) {
-    if (typeof toast === "function") toast(`🧭 ${ship.name} уже занят рейсом — подождите возвращения.`, "#e69d24");
+
+  const ship = pickAvailableShipForMission("research");
+  if (!ship) {
+    if (typeof toast === "function") toast("🧭 Все корабли сейчас заняты рейсом — дождитесь возвращения любого судна.", "#e69d24");
     return false;
   }
 
+  state.selectedShipId = ship.id;
   ev.claimedByShipId = ship.id;
   startShipLeg(ship, ev.x, ev.y, {
     missionType: "event",
