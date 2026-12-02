@@ -1,4 +1,4 @@
-// Состояние игры, экономика и маршруты исследовательского корабля
+// Состояние игры, экономика, морские порты, постройка кораблей и маршруты
 
 const SEA_EVENT_TTL = 60;
 const MAX_OFFLINE_SEC = 6 * 3600;
@@ -76,6 +76,7 @@ function createDefaultState() {
     const prev = base && base.islands ? base.islands[isl.id] : null;
     islands[isl.id] = {
       unlocked: Boolean(isl.initialUnlocked),
+      hasPort: Boolean(isl.initialPort),
       colonized: Boolean(isl.initialUnlocked && (isl.initialPop || 0) > 0),
       population: isl.initialPop || 0,
       extractionLv: 1,
@@ -145,9 +146,16 @@ function loadState() {
 
     const mergedIslands = {};
     ISLAND_DEFS.forEach(isl => {
+      const savedIsl = (parsed.islands && parsed.islands[isl.id]) || {};
+      const unlocked = typeof savedIsl.unlocked === "boolean" ? savedIsl.unlocked : def.islands[isl.id].unlocked;
+      const hasPort = typeof savedIsl.hasPort === "boolean"
+        ? savedIsl.hasPort
+        : Boolean(isl.initialPort || (unlocked && (savedIsl.population || 0) > 0));
       mergedIslands[isl.id] = {
         ...def.islands[isl.id],
-        ...((parsed.islands && parsed.islands[isl.id]) || {}),
+        ...savedIsl,
+        unlocked,
+        hasPort,
         buildAnim: 0
       };
     });
@@ -220,6 +228,19 @@ function saveState() {
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(slim));
   } catch (_) {}
+}
+
+function getPortBuildCost() {
+  return applyDiscount(PORT_BUILD_COST, getSawmillDiscountMultiplier());
+}
+
+function islandHasPort(islId) {
+  const st = state.islands[islId];
+  return Boolean(st && st.unlocked && st.hasPort);
+}
+
+function getPortIslands() {
+  return ISLAND_DEFS.filter(isl => islandHasPort(isl.id));
 }
 
 function getResearchShip() {
@@ -300,15 +321,52 @@ function sendResearchShipToEvent(ev) {
   return true;
 }
 
-function buildAdditionalShip(role) {
+function buildSeaPort(islId) {
+  const isl = ISLAND_DEFS.find(i => i.id === islId);
+  const st = state.islands[islId];
+  if (!isl || !st || !st.unlocked) return false;
+  if (st.hasPort) {
+    if (typeof toast === "function") toast(`⚓ На острове «${isl.name}» морской порт уже построен.`, "#1f8a7c");
+    return false;
+  }
+
+  const cost = getPortBuildCost();
+  if (!spend(cost)) {
+    if (typeof toast === "function") toast(`Не хватает ресурсов для постройки порта: ${formatResList(cost)}`, "#c43c2d");
+    return false;
+  }
+
+  st.hasPort = true;
+  st.buildAnim = 1;
+  if (typeof spawnBuildParticles === "function") {
+    spawnBuildParticles(isl.x, isl.y + isl.ry * 0.72, "#48cae4", 18);
+  }
+  if (typeof toast === "function") {
+    toast(`⚓ На острове «${isl.name}» построен морской порт! Теперь здесь можно строить корабли.`, "#1f8a7c");
+  }
+  saveState();
+  if (typeof renderAll === "function") renderAll();
+  return true;
+}
+
+function buildAdditionalShip(role, islId = null) {
   const tpl = SHIP_TYPES[role];
   if (!tpl) return false;
+
+  const targetIslId = islId || state.selectedIsland;
+  const homeIsl = ISLAND_DEFS.find(i => i.id === targetIslId);
+  if (!homeIsl || !islandHasPort(homeIsl.id)) {
+    if (typeof toast === "function") {
+      toast("⚓ Строить корабли можно только на открытом острове, где построен морской порт!", "#c43c2d");
+    }
+    return false;
+  }
+
   if (!spend(tpl.buildCost)) {
     if (typeof toast === "function") toast(`Не хватает ресурсов для постройки: ${formatResList(tpl.buildCost)}`, "#c43c2d");
     return false;
   }
 
-  const homeIsl = ISLAND_DEFS[0];
   const idx = state.ships.length + 1;
   const roleCount = state.ships.filter(s => (s.shipRole || s.type) === role).length + 1;
   const defaultName = role === "research" ? `«Искатель ${roleCount}»` : `«Купец ${roleCount}»`;
@@ -335,7 +393,9 @@ function buildAdditionalShip(role) {
   state.ships.push(newShip);
   state.selectedShipId = newShip.id;
   if (typeof spawnBuildParticles === "function") spawnBuildParticles(startX, startY, "#48cae4", 16);
-  if (typeof toast === "function") toast(`⚓ Построен ${tpl.label.toLowerCase()} корабль ${defaultName}!`, "#1f8a7c");
+  if (typeof toast === "function") {
+    toast(`⚓ В порту «${homeIsl.name}» построен ${tpl.label.toLowerCase()} корабль ${defaultName}!`, "#1f8a7c");
+  }
   saveState();
   if (typeof renderAll === "function") renderAll();
   return true;
