@@ -1,4 +1,4 @@
-// Отрисовка 2.5D-сцены архипелага на Canvas, камера и метки островов
+// Отрисовка 2.5D-сцены архипелага на Canvas, рябь от дождя, камера и метки островов
 
 const canvas = document.getElementById("sea-canvas");
 const ctx = canvas.getContext("2d");
@@ -499,6 +499,24 @@ function drawChestsAndEvents25D(t) {
   });
 }
 
+// Рябь от капель дождя на поверхности воды
+function drawRainRipples25D() {
+  if (!Array.isArray(state.ripples) || !state.ripples.length) return;
+  ctx.save();
+  state.ripples.forEach(r => {
+    const progress = 1 - Math.max(0, r.life / r.maxLife);
+    const radiusX = 3 + progress * r.maxRadius;
+    const radiusY = radiusX * 0.58;
+    const alpha = (1 - progress) * 0.52;
+    ctx.strokeStyle = `rgba(216, 248, 255, ${alpha.toFixed(3)})`;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.ellipse(r.x, r.y, radiusX, radiusY, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+  ctx.restore();
+}
+
 function drawParticles25D() {
   state.particles.forEach(p => {
     const alpha = Math.max(0, p.life / p.maxLife);
@@ -610,6 +628,7 @@ function renderStrategyScene(t) {
     }
   }
 
+  drawRainRipples25D();
   ISLAND_DEFS.forEach(isl => {
     drawIsland25D(isl, state.islands[isl.id], state.selectedIsland === isl.id, t);
   });
