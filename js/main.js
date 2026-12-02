@@ -1,12 +1,12 @@
-// Игровой цикл, управление камерой/кликами, события в море и запуск игры
+// Игровой цикл, управление камерой/кликами, морские события (TTL 60 сек) и запуск игры
 
 function spawnStormChests() {
-  const unlocked = ISLAND_DEFS.filter(i => state.islands[i.id].unlocked);
+  const unlocked = ISLAND_DEFS.filter(i => state.islands[i.id]?.unlocked);
   if (!unlocked.length) return;
   const target = unlocked[Math.floor(Math.random() * unlocked.length)];
   const angle = Math.random() * Math.PI * 2;
   state.chests.push({
-    id: "chest_" + Date.now() + Math.random(),
+    id: "chest_" + Date.now() + "_" + Math.random(),
     x: Math.round(target.x + Math.cos(angle) * (target.rx + 16)),
     y: Math.round(target.y + Math.sin(angle) * (target.ry + 14))
   });
@@ -15,16 +15,44 @@ function spawnStormChests() {
 }
 
 function spawnSeaEvent() {
-  if (state.seaEvents.length >= 2) return;
-  const kinds = ["bottle", "merchant", "whale"];
-  const kind = kinds[Math.floor(Math.random() * kinds.length)];
+  if (state.seaEvents.length >= 5) return;
+  const kinds = typeof SEA_EVENT_KINDS !== "undefined" && SEA_EVENT_KINDS.length
+    ? SEA_EVENT_KINDS
+    : [
+        { kind: "crate", icon: "🧰", label: "Плавающий ящик", desc: "Прибило припасы после шторма." },
+        { kind: "bottle", icon: "🍾", label: "Бутылка с картой", desc: "Шифр морехода и самоцветы." },
+        { kind: "whale", icon: "🐋", label: "Стая китов", desc: "Богатый улов рыбы у поверхности." },
+        { kind: "shoal", icon: "🐟", label: "Косяк рыбы", desc: "Свежий улов для колоний." },
+        { kind: "wreck", icon: "⚓", label: "Обломки брига", desc: "Редкие находки в море." }
+      ];
+
+  const tpl = kinds[Math.floor(Math.random() * kinds.length)];
+  let ex = 240 + Math.floor(Math.random() * 920);
+  let ey = 170 + Math.floor(Math.random() * 520);
+
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const cx = 220 + Math.floor(Math.random() * 960);
+    const cy = 160 + Math.floor(Math.random() * 540);
+    const nearIsland = ISLAND_DEFS.some(isl => Math.hypot(cx - isl.x, cy - isl.y) < 120);
+    if (!nearIsland) {
+      ex = cx;
+      ey = cy;
+      break;
+    }
+  }
+
   state.seaEvents.push({
-    id: "ev_" + Date.now() + Math.random(),
-    kind,
-    x: 240 + Math.floor(Math.random() * 920),
-    y: 180 + Math.floor(Math.random() * 520)
+    id: "ev_" + Date.now() + "_" + Math.random(),
+    kind: tpl.kind,
+    icon: tpl.icon,
+    label: tpl.label,
+    desc: tpl.desc,
+    x: ex,
+    y: ey,
+    age: 0,
+    ttl: SEA_EVENT_TTL
   });
-  toast("🔭 На горизонте замечено морское событие!");
+  toast(`🔭 Новое событие в море (60 сек): ${tpl.icon} ${tpl.label}`);
 }
 
 let dragState = { active: false, moved: false, startX: 0, startY: 0, origTx: 0, origTy: 0 };
@@ -37,12 +65,12 @@ function handleCanvasClick(clientX, clientY) {
     if (Math.hypot(pt.x - c.x, pt.y - c.y) <= 20) {
       state.chests.splice(i, 1);
       const mult = hasRelic("depth_prism") ? 1.25 : 1.0;
-      const coins = Math.round((30 + Math.random() * 30) * mult);
-      const pearls = Math.round((3 + Math.random() * 4) * mult);
-      gainRes({ coins, pearls });
+      const gold = Math.round((12 + Math.random() * 12) * mult);
+      const fish = Math.round((6 + Math.random() * 6) * mult);
+      gainRes({ gold, fish });
       spawnBuildParticles(c.x, c.y, "#ffd166", 14);
       playTone(690, 0.25, "triangle", 0.06);
-      toast(`Сундук открыт: +${coins} 🪙, +${pearls} 🦪!`, "#e69d24");
+      toast(`Сундук открыт: +${gold} 🪙, +${fish} 🐟!`, "#e69d24");
       saveState();
       renderAll();
       return;
@@ -51,21 +79,8 @@ function handleCanvasClick(clientX, clientY) {
 
   for (let i = state.seaEvents.length - 1; i >= 0; i--) {
     const ev = state.seaEvents[i];
-    if (Math.hypot(pt.x - ev.x, pt.y - ev.y) <= 22) {
+    if (Math.hypot(pt.x - ev.x, pt.y - ev.y) <= 24) {
       openSeaEventModal(ev);
-      return;
-    }
-  }
-
-  for (let i = state.ships.length - 1; i >= 0; i--) {
-    const ship = state.ships[i];
-    if (Math.hypot(pt.x - ship.x, pt.y - ship.y) <= 26) {
-      state.selectedShipId = ship.id;
-      state.activeTab = "shipyard";
-      state.panelOpen = true;
-      document.querySelectorAll(".bottom-dock [data-tab]").forEach(b => b.classList.toggle("active", b.dataset.tab === "shipyard"));
-      saveState();
-      renderSidePanel();
       return;
     }
   }
@@ -86,7 +101,7 @@ function handleCanvasClick(clientX, clientY) {
   }
 }
 
-canvas.addEventListener("pointerdown", (e) => {
+canvas.addEventListener("pointerdown", e => {
   if (e.button !== 0 && e.pointerType === "mouse") return;
   dragState = {
     active: true, moved: false,
@@ -96,7 +111,7 @@ canvas.addEventListener("pointerdown", (e) => {
   canvas.classList.add("panning");
 });
 
-window.addEventListener("pointermove", (e) => {
+window.addEventListener("pointermove", e => {
   if (!dragState.active) return;
   const dx = e.clientX - dragState.startX;
   const dy = e.clientY - dragState.startY;
@@ -109,7 +124,7 @@ window.addEventListener("pointermove", (e) => {
   applyCamera();
 });
 
-window.addEventListener("pointerup", (e) => {
+window.addEventListener("pointerup", e => {
   if (!dragState.active) return;
   const wasMoved = dragState.moved;
   dragState.active = false;
@@ -120,30 +135,30 @@ window.addEventListener("pointerup", (e) => {
   setTimeout(() => { dragState.moved = false; }, 0);
 });
 
-canvas.addEventListener("wheel", (e) => {
+canvas.addEventListener("wheel", e => {
   e.preventDefault();
   const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
   zoomAt(factor, e.clientX, e.clientY);
 }, { passive: false });
 
-document.getElementById("zoom-in").addEventListener("click", () => {
+document.getElementById("zoom-in")?.addEventListener("click", () => {
   const rect = canvas.getBoundingClientRect();
   zoomAt(1.2, rect.left + rect.width / 2, rect.top + rect.height / 2);
 });
 
-document.getElementById("zoom-out").addEventListener("click", () => {
+document.getElementById("zoom-out")?.addEventListener("click", () => {
   const rect = canvas.getBoundingClientRect();
   zoomAt(1 / 1.2, rect.left + rect.width / 2, rect.top + rect.height / 2);
 });
 
-document.getElementById("zoom-reset").addEventListener("click", () => {
+document.getElementById("zoom-reset")?.addEventListener("click", () => {
   state.camera = { scale: 1, tx: 0, ty: 0 };
   applyCamera();
   saveState();
 });
 
 let lastPinchDist = null;
-canvas.addEventListener("touchstart", (e) => {
+canvas.addEventListener("touchstart", e => {
   if (e.touches.length === 2) {
     dragState.active = false;
     lastPinchDist = Math.hypot(
@@ -153,7 +168,7 @@ canvas.addEventListener("touchstart", (e) => {
   }
 }, { passive: true });
 
-canvas.addEventListener("touchmove", (e) => {
+canvas.addEventListener("touchmove", e => {
   if (e.touches.length === 2 && lastPinchDist) {
     e.preventDefault();
     const dist = Math.hypot(
@@ -179,13 +194,15 @@ document.querySelectorAll("[data-speed]").forEach(btn => {
 });
 
 const soundBtn = document.getElementById("sound-btn");
-soundBtn.textContent = state.sound ? "🔊 Звук" : "🔇 Тихо";
-soundBtn.addEventListener("click", () => {
-  state.sound = !state.sound;
+if (soundBtn) {
   soundBtn.textContent = state.sound ? "🔊 Звук" : "🔇 Тихо";
-  if (state.sound) playTone(520, 0.15);
-  saveState();
-});
+  soundBtn.addEventListener("click", () => {
+    state.sound = !state.sound;
+    soundBtn.textContent = state.sound ? "🔊 Звук" : "🔇 Тихо";
+    if (state.sound) playTone(520, 0.15);
+    saveState();
+  });
+}
 
 document.querySelectorAll(".bottom-dock [data-tab]").forEach(btn => {
   btn.addEventListener("click", () => {
@@ -196,17 +213,24 @@ document.querySelectorAll(".bottom-dock [data-tab]").forEach(btn => {
   });
 });
 
-document.getElementById("close-panel").addEventListener("click", () => {
+document.getElementById("close-panel")?.addEventListener("click", () => {
   state.panelOpen = false;
   renderSidePanel();
 });
 
-document.getElementById("reset-save").addEventListener("click", () => {
+document.getElementById("reset-save")?.addEventListener("click", () => {
   if (!confirm("Сбросить прогресс и начать «Карманный архипелаг» заново?")) return;
   localStorage.removeItem(SAVE_KEY);
   state = createDefaultState();
   renderAll();
   toast("Игра сброшена к началу!");
+});
+
+document.getElementById("btn-reset-save")?.addEventListener("click", () => {
+  localStorage.removeItem(SAVE_KEY);
+  state = createDefaultState();
+  renderAll();
+  toast("Прогресс сброшен. Снова 20 свободных людей!");
 });
 
 window.addEventListener("pagehide", saveState);
@@ -216,29 +240,37 @@ document.addEventListener("visibilitychange", () => {
 
 let lastTs = performance.now();
 let saveTimer = 0;
-let eventSpawnTimer = 24;
+let eventSpawnTimer = 14;
 let totalTime = 0;
 
 function tick(now) {
   const rawDt = Math.min((now - lastTs) / 1000, 0.25);
   lastTs = now;
-  const dt = rawDt * state.speed;
+  const dt = rawDt * (state.speed || 1);
   totalTime += dt;
 
+  // Начисление добычи, налогов и плавного расхода рыбы
   const rates = calcRates();
   Object.entries(rates).forEach(([k, v]) => {
-    state.res[k] = (state.res[k] || 0) + v * dt;
+    if (k === "fish" && v < 0) {
+      state.resources.fish = Math.max(0, (state.resources.fish || 0) + v * dt);
+    } else {
+      state.resources[k] = (state.resources[k] || 0) + v * dt;
+    }
   });
+
+  // Рост населения колоний при хорошем уровне жизни
+  growColoniesPopulation(dt);
 
   state.timeOfDay = (state.timeOfDay + dt * 0.006) % 1;
 
-  // Обновление анимаций постройки и частиц
   ISLAND_DEFS.forEach(isl => {
     const st = state.islands[isl.id];
     if (st && st.buildAnim > 0) {
       st.buildAnim = Math.max(0, st.buildAnim - rawDt * 2.6);
     }
   });
+
   for (let i = state.particles.length - 1; i >= 0; i--) {
     const p = state.particles[i];
     p.x += p.vx * rawDt;
@@ -251,19 +283,15 @@ function tick(now) {
   state.weatherTimer -= dt;
   if (state.weatherTimer <= 0) {
     const prevWeather = state.weather;
-    const next = WEATHER_TYPES[Math.floor(Math.random() * WEATHER_TYPES.length)];
-    state.weather = next.id;
-    state.weatherTimer = 38 + Math.random() * 28;
-    if (!state.atlas.weathers.includes(next.id)) state.atlas.weathers.push(next.id);
-    toast(`Погода изменилась: ${next.icon} ${next.name}`);
-    if (prevWeather === "storm" && next.id !== "storm") {
+    const pool = ["clear", "fog", "rain"];
+    state.weather = pool[Math.floor(Math.random() * pool.length)];
+    state.weatherTimer = 38 + Math.random() * 24;
+    if (prevWeather === "rain" && state.weather !== "rain") {
       spawnStormChests();
     }
   }
 
-  const wObj = WEATHER_TYPES.find(w => w.id === state.weather) || WEATHER_TYPES[0];
-  const fleetSpeedBonus = getFleetSpeedBonus();
-
+  // Движение кораблей (только разведка закрытых островов, без торговли между островами)
   state.ships.forEach(ship => {
     if (!ship.to) return;
     const a = ISLAND_DEFS.find(i => i.id === ship.from);
@@ -271,13 +299,13 @@ function tick(now) {
     if (!a || !b) {
       ship.to = null;
       ship.isRecon = false;
+      ship.reconTarget = null;
       return;
     }
 
     const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const sc = SHIP_CLASSES[ship.type];
-    const weatherMult = hasRelic("current_atlas") ? 1.0 : Math.max(wObj.speedMult, sc.stormResist);
-    const pxPerSec = sc.speed * fleetSpeedBonus * weatherMult;
+    const speedBonus = hasRelic("wind_compass") ? 1.25 : 1.0;
+    const pxPerSec = 95 * speedBonus;
 
     ship.progress += (pxPerSec * dt) / dist;
     if (ship.progress >= 1) {
@@ -288,31 +316,23 @@ function tick(now) {
       ship.y = b.y;
       ship.trail = [];
 
-      if (ship.isRecon && !state.islands[b.id].unlocked) {
+      if (ship.isRecon && state.islands[b.id] && !state.islands[b.id].unlocked) {
         ship.isRecon = false;
+        ship.reconTarget = null;
         state.islands[b.id].unlocked = true;
         state.islands[b.id].buildAnim = 1;
         state.selectedIsland = b.id;
         state.activeTab = "island";
         state.panelOpen = true;
-        if (!state.atlas.islands.includes(b.id)) state.atlas.islands.push(b.id);
+        gainRes({ gems: 1 });
         spawnBuildParticles(b.x, b.y, "#ffd166", 20);
         playTone(640, 0.28, "triangle", 0.06);
-        toast(`🏝️ ${ship.name} разведал и открыл «${b.name}»!`, "#26783a");
+        toast(`🏝️ ${ship.name} открыл «${b.name}» (+1 💎)! Можно отправлять людей для колонизации.`, "#26783a");
         saveState();
         renderSidePanel();
       } else {
         ship.isRecon = false;
-        const destMarketLvl = state.islands[b.id]?.buildings?.market || 0;
-        const portBonus = 1 + destMarketLvl * 0.1;
-        const rewardCoins = Math.round((22 + Math.random() * 16) * sc.cargoMult * portBonus);
-        const rewardSpec = Math.round((8 + Math.random() * 7) * sc.cargoMult * portBonus);
-        const specMeta = RES_META[b.specialty];
-        gainRes({ coins: rewardCoins, [b.specialty]: rewardSpec });
-        playTone(540, 0.2, "triangle", 0.05);
-        toast(`⛵ ${ship.name} прибыл в «${b.name}»: +${rewardCoins} 🪙, +${rewardSpec} ${specMeta.icon} ${specMeta.label}!`);
-        saveState();
-        if (state.activeTab === "shipyard") renderSidePanel();
+        ship.reconTarget = null;
       }
     } else {
       ship.x = a.x + (b.x - a.x) * ship.progress;
@@ -326,10 +346,20 @@ function tick(now) {
     }
   });
 
+  // Спавн морских событий и их исчезновение ровно через 60 секунд
   eventSpawnTimer -= dt;
   if (eventSpawnTimer <= 0) {
-    eventSpawnTimer = 34 + Math.random() * 24;
+    eventSpawnTimer = 16 + Math.random() * 10;
     spawnSeaEvent();
+  }
+
+  for (let i = state.seaEvents.length - 1; i >= 0; i--) {
+    const ev = state.seaEvents[i];
+    ev.age = (ev.age || 0) + dt;
+    if (ev.age >= (ev.ttl || SEA_EVENT_TTL)) {
+      const expired = state.seaEvents.splice(i, 1)[0];
+      toast(`⏳ Событие «${expired.label || "в море"}» исчезло (прошло 60 сек).`);
+    }
   }
 
   renderTopBar();
@@ -350,7 +380,7 @@ spawnSeaEvent();
 renderAll();
 if (offlineReport && Object.keys(offlineReport.gained).length > 0) {
   toast(
-    `⏳ За ${formatDurationShort(offlineReport.seconds)} в отпуске добыто (65%): ${formatResList(offlineReport.gained)}`,
+    `⏳ За ${formatDurationShort(offlineReport.seconds)} в отпуске добыто: ${formatResList(offlineReport.gained)}`,
     "#26783a"
   );
 }
