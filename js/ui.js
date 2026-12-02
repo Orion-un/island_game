@@ -1,4 +1,4 @@
-// Интерфейс пользователя: общая экономика, добыча и рыбалка населением
+// Интерфейс пользователя: общая экономика, флот (исследовательский и торговый) и морские события
 
 let audioCtx = null;
 
@@ -85,6 +85,48 @@ function renderTopBar() {
   bar.innerHTML = peoplePill + resPills;
 }
 
+function getShipStatusText(ship) {
+  if (!ship) return "";
+  if (ship.returning) return "Возвращается на базу";
+  if (ship.missionType === "event") return "Плывёт к событию";
+  if (ship.missionType === "recon") return "Идёт на разведку";
+  return (ship.shipRole || ship.type) === "trade" ? "В порту (готово к торговле)" : "В порту (ожидает приказа)";
+}
+
+function renderFleetSectionHtml() {
+  const researchCount = state.ships.filter(s => (s.shipRole || s.type) === "research").length;
+  const tradeCount = state.ships.filter(s => (s.shipRole || s.type) === "trade").length;
+  const rCost = formatResList(SHIP_TYPES.research.buildCost);
+  const tCost = formatResList(SHIP_TYPES.trade.buildCost);
+
+  const shipCards = state.ships.map(s => {
+    const role = s.shipRole || s.type || "research";
+    const meta = SHIP_TYPES[role] || SHIP_TYPES.research;
+    return `<div class="section-note" style="margin-bottom:4px;">${meta.icon} <b>${s.name}</b> (${meta.label}) — <i>${getShipStatusText(s)}</i></div>`;
+  }).join("");
+
+  return `
+    <div class="section-block">
+      <div class="section-label">⚓ Флот (🧭 Исследовательских: ${researchCount} · ⛵ Торговых: ${tradeCount})</div>
+      ${shipCards}
+      <div class="section-note">Исследовательский корабль даётся на старте: открывает острова и ходит к морским событиям с возвратом обратно. Торговый пригодится для будущих торговых путей.</div>
+      <div class="action-row">
+        <button class="btn" id="btn-build-research-ship" type="button" ${canAfford(SHIP_TYPES.research.buildCost) ? "" : "disabled"}>
+          🧭 Построить исследовательский (${rCost})
+        </button>
+        <button class="btn" id="btn-build-trade-ship" type="button" ${canAfford(SHIP_TYPES.trade.buildCost) ? "" : "disabled"}>
+          ⛵ Построить торговый (${tCost})
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function bindFleetButtons() {
+  document.getElementById("btn-build-research-ship")?.addEventListener("click", () => buildAdditionalShip("research"));
+  document.getElementById("btn-build-trade-ship")?.addEventListener("click", () => buildAdditionalShip("trade"));
+}
+
 function renderInspector() {
   const panel = document.getElementById("inspector");
   if (!panel) return;
@@ -97,37 +139,33 @@ function renderInspector() {
   const st = state.islands[isl.id];
   const specMeta = RES_META[isl.specialty];
   const proc = SPECIALTY_PROCESSOR[isl.specialty];
+  const researchShip = getResearchShip();
+  const shipBusy = isShipBusy(researchShip);
   panel.classList.remove("hidden");
 
   if (!st.unlocked) {
-    const idleShip = state.ships.find(s => !s.to);
     panel.innerHTML = `
       <div class="insp-head">
         <div class="insp-title">🌫️ ${isl.name}</div>
         <button class="insp-close" id="btn-close-insp" type="button">✕</button>
       </div>
-      <div class="insp-sub">Профиль: <b>${specMeta.icon} ${specMeta.label}</b> · Цех: <b>${proc.icon} ${proc.name}</b>. Отправьте корабль на разведку.</div>
+      <div class="insp-sub">Профиль: <b>${specMeta.icon} ${specMeta.label}</b> · Цех: <b>${proc.icon} ${proc.name}</b>. Исследовательский корабль доплывёт до острова, откроет его и вернётся обратно.</div>
+      <div class="section-note">Статус ${researchShip ? researchShip.name : "корабля"}: <b>${getShipStatusText(researchShip)}</b></div>
       <div class="action-row">
-        <button class="btn btn-accent" id="btn-recon-isl" type="button" ${idleShip && canAfford(isl.unlockCost) ? "" : "disabled"}>
-          🧭 Разведать (${formatResList(isl.unlockCost)})
+        <button class="btn btn-accent" id="btn-recon-isl" type="button" ${researchShip && !shipBusy && canAfford(isl.unlockCost) ? "" : "disabled"}>
+          🧭 Отправить на разведку (${formatResList(isl.unlockCost)})
         </button>
       </div>
+      ${renderFleetSectionHtml()}
     `;
     document.getElementById("btn-close-insp")?.addEventListener("click", () => {
       state.selectedIsland = null;
       renderInspector();
     });
     document.getElementById("btn-recon-isl")?.addEventListener("click", () => {
-      const shipToSend = state.ships.find(s => !s.to);
-      if (!shipToSend || !spend(isl.unlockCost)) return;
-      shipToSend.to = isl.id;
-      shipToSend.isRecon = true;
-      shipToSend.reconTarget = isl.id;
-      shipToSend.progress = 0;
-      toast(`🧭 ${shipToSend.name} отправился на разведку «${isl.name}»!`);
-      saveState();
-      renderAll();
+      sendResearchShipToIsland(isl.id);
     });
+    bindFleetButtons();
     return;
   }
 
@@ -197,6 +235,7 @@ function renderInspector() {
         </button>
       </div>
     </div>
+    ${renderFleetSectionHtml()}
   `;
 
   document.getElementById("btn-close-insp")?.addEventListener("click", () => {
@@ -212,26 +251,67 @@ function renderInspector() {
   document.getElementById("insp-up-ext")?.addEventListener("click", () => upgradeIslandExtraction(isl.id));
   document.getElementById("insp-up-proc")?.addEventListener("click", () => buildOrUpgradeProcessor(isl.id));
   document.getElementById("insp-ruin")?.addEventListener("click", () => excavateIslandRuin(isl.id));
+  bindFleetButtons();
+}
+
+function buildSeaEventReward(ev) {
+  if (ev.kind === "bottle") {
+    return { gems: 1, gold: 8, atlasDiscovery: 1 };
+  }
+  if (ev.kind === "whale" || ev.kind === "shoal") {
+    return { fish: 10, pearl: 2, fauna: "whale" };
+  }
+  return { wood: 8, stone: 6, fish: 5, gems: 1 };
+}
+
+function claimSeaEventReward(ev) {
+  if (!ev) return;
+  const reward = buildSeaEventReward(ev);
+  const gainObj = {};
+  ["wood", "stone", "pearl", "fish", "gold", "gems"].forEach(k => {
+    if (reward[k]) gainObj[k] = reward[k];
+  });
+  gainRes(gainObj);
+
+  if (reward.atlasDiscovery) {
+    state.atlas.discoveries = (state.atlas.discoveries || 0) + reward.atlasDiscovery;
+  }
+  if (reward.fauna && !state.atlas.fauna.includes(reward.fauna)) {
+    state.atlas.fauna.push(reward.fauna);
+  }
+
+  spawnBuildParticles(ev.x, ev.y, "#ffd166", 16);
+  playTone(690, 0.24, "triangle", 0.06);
+
+  if (ev.kind === "bottle") {
+    toast(`🍾 Корабль собрал бутылку с картой: +1 💎 и +8 🪙! Возвращается на базу.`, "#e69d24");
+  } else if (ev.kind === "whale" || ev.kind === "shoal") {
+    toast(`🐋 Корабль добыл улов у события: +10 🐟 и +2 🦪! Возвращается на базу.`, "#1f8a7c");
+  } else {
+    toast(`🧰 Корабль поднял находку в море: +8 🪵, +6 🪨, +5 🐟 и +1 💎! Возвращается на базу.`, "#26783a");
+  }
 }
 
 function handleSeaEventClick(ev) {
-  state.seaEvents = state.seaEvents.filter(x => x.id !== ev.id);
+  const ship = getResearchShip();
+  if (!ship) return;
 
-  if (ev.kind === "bottle") {
-    gainRes({ gems: 1, gold: 8 });
-    state.atlas.discoveries = (state.atlas.discoveries || 0) + 1;
-    toast(`🍾 Расшифрована карта: +1 💎 и +8 🪙!`, "#e69d24");
-  } else if (ev.kind === "whale" || ev.kind === "shoal") {
-    gainRes({ fish: 10, pearl: 2 });
-    if (!state.atlas.fauna.includes("whale")) state.atlas.fauna.push("whale");
-    toast(`🐋 Богатый улов: +10 🐟 и +2 🦪!`, "#1f8a7c");
-  } else {
-    gainRes({ wood: 8, stone: 6, fish: 5, gems: 1 });
-    toast(`🧰 Находка в море: +8 🪵, +6 🪨, +5 🐟 и +1 💎!`, "#26783a");
+  if (ev.claimedByShipId && ev.claimedByShipId !== ship.id) {
+    toast(`🧭 К событию «${ev.label}» уже идёт корабль.`, "#e69d24");
+    return;
   }
 
-  saveState();
-  renderAll();
+  if (ship.missionType === "event" && ship.eventId === ev.id) {
+    toast(`🧭 ${ship.name} уже плывёт к «${ev.label}» — дождитесь прибытия и возврата.`, "#1f8a7c");
+    return;
+  }
+
+  if (isShipBusy(ship)) {
+    toast(`🧭 ${ship.name} сейчас в другом рейсе — событие не пропадёт сразу, если успеет дойти!`, "#e69d24");
+    return;
+  }
+
+  sendResearchShipToEvent(ev);
 }
 
 function renderAll() {
