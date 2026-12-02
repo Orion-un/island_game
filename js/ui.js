@@ -1,4 +1,4 @@
-// Интерфейс пользователя: общая экономика, флот (исследовательский и торговый) и морские события
+// Интерфейс пользователя: общая экономика, морские порты, верфь и морские события
 
 let audioCtx = null;
 
@@ -93,7 +93,10 @@ function getShipStatusText(ship) {
   return (ship.shipRole || ship.type) === "trade" ? "В порту (готово к торговле)" : "В порту (ожидает приказа)";
 }
 
-function renderFleetSectionHtml() {
+function renderPortAndFleetSectionHtml(isl, st) {
+  const portCost = getPortBuildCost();
+  const hasPort = Boolean(st && st.hasPort);
+  const portIslands = getPortIslands();
   const researchCount = state.ships.filter(s => (s.shipRole || s.type) === "research").length;
   const tradeCount = state.ships.filter(s => (s.shipRole || s.type) === "trade").length;
   const rCost = formatResList(SHIP_TYPES.research.buildCost);
@@ -102,19 +105,42 @@ function renderFleetSectionHtml() {
   const shipCards = state.ships.map(s => {
     const role = s.shipRole || s.type || "research";
     const meta = SHIP_TYPES[role] || SHIP_TYPES.research;
-    return `<div class="section-note" style="margin-bottom:4px;">${meta.icon} <b>${s.name}</b> (${meta.label}) — <i>${getShipStatusText(s)}</i></div>`;
+    const homeName = ISLAND_DEFS.find(i => i.id === s.homeIslandId)?.name || "Солнечная гавань";
+    return `<div class="section-note" style="margin-bottom:4px;">${meta.icon} <b>${s.name}</b> (${meta.label}, база: ${homeName}) — <i>${getShipStatusText(s)}</i></div>`;
   }).join("");
+
+  const portBlockHtml = hasPort
+    ? `<div class="section-note" style="color:#86efac;">⚓ <b>Морской порт построен</b> — верфь этого острова открыта для строительства кораблей.</div>`
+    : `
+      <div class="section-note">⚓ Морского порта ещё нет. Сначала постройте порт на острове «${isl.name}», чтобы открыть постройку новых кораблей.</div>
+      <div class="action-row">
+        <button class="btn btn-accent" id="btn-build-port" type="button" ${canAfford(portCost) ? "" : "disabled"}>
+          ⚓ Построить морской порт (${formatResList(portCost)})
+        </button>
+      </div>
+    `;
+
+  const canBuildHere = hasPort;
+  const fleetHint = canBuildHere
+    ? `Строительство на острове «${isl.name}» (есть порт).`
+    : (portIslands.length
+        ? `На этом острове нет порта — выберите остров с портом (${portIslands.map(i => i.name).join(", ")}) или сначала постройте порт здесь.`
+        : "Ни на одном открытом острове пока нет морского порта.");
 
   return `
     <div class="section-block">
-      <div class="section-label">⚓ Флот (🧭 Исследовательских: ${researchCount} · ⛵ Торговых: ${tradeCount})</div>
+      <div class="section-label">⚓ Морской порт острова</div>
+      ${portBlockHtml}
+    </div>
+    <div class="section-block">
+      <div class="section-label">🚢 Флот и верфь (🧭 Исследовательских: ${researchCount} · ⛵ Торговых: ${tradeCount})</div>
       ${shipCards}
-      <div class="section-note">Исследовательский корабль даётся на старте: открывает острова и ходит к морским событиям с возвратом обратно. Торговый пригодится для будущих торговых путей.</div>
+      <div class="section-note">${fleetHint}</div>
       <div class="action-row">
-        <button class="btn" id="btn-build-research-ship" type="button" ${canAfford(SHIP_TYPES.research.buildCost) ? "" : "disabled"}>
+        <button class="btn" id="btn-build-research-ship" type="button" ${canBuildHere && canAfford(SHIP_TYPES.research.buildCost) ? "" : "disabled"}>
           🧭 Построить исследовательский (${rCost})
         </button>
-        <button class="btn" id="btn-build-trade-ship" type="button" ${canAfford(SHIP_TYPES.trade.buildCost) ? "" : "disabled"}>
+        <button class="btn" id="btn-build-trade-ship" type="button" ${canBuildHere && canAfford(SHIP_TYPES.trade.buildCost) ? "" : "disabled"}>
           ⛵ Построить торговый (${tCost})
         </button>
       </div>
@@ -122,9 +148,10 @@ function renderFleetSectionHtml() {
   `;
 }
 
-function bindFleetButtons() {
-  document.getElementById("btn-build-research-ship")?.addEventListener("click", () => buildAdditionalShip("research"));
-  document.getElementById("btn-build-trade-ship")?.addEventListener("click", () => buildAdditionalShip("trade"));
+function bindPortAndFleetButtons(islId) {
+  document.getElementById("btn-build-port")?.addEventListener("click", () => buildSeaPort(islId));
+  document.getElementById("btn-build-research-ship")?.addEventListener("click", () => buildAdditionalShip("research", islId));
+  document.getElementById("btn-build-trade-ship")?.addEventListener("click", () => buildAdditionalShip("trade", islId));
 }
 
 function renderInspector() {
@@ -149,14 +176,13 @@ function renderInspector() {
         <div class="insp-title">🌫️ ${isl.name}</div>
         <button class="insp-close" id="btn-close-insp" type="button">✕</button>
       </div>
-      <div class="insp-sub">Профиль: <b>${specMeta.icon} ${specMeta.label}</b> · Цех: <b>${proc.icon} ${proc.name}</b>. Исследовательский корабль доплывёт до острова, откроет его и вернётся обратно.</div>
+      <div class="insp-sub">Профиль: <b>${specMeta.icon} ${specMeta.label}</b> · Цех: <b>${proc.icon} ${proc.name}</b>. Исследовательский корабль откроет остров, после чего вы сможете построить на нём морской порт и корабли.</div>
       <div class="section-note">Статус ${researchShip ? researchShip.name : "корабля"}: <b>${getShipStatusText(researchShip)}</b></div>
       <div class="action-row">
         <button class="btn btn-accent" id="btn-recon-isl" type="button" ${researchShip && !shipBusy && canAfford(isl.unlockCost) ? "" : "disabled"}>
           🧭 Отправить на разведку (${formatResList(isl.unlockCost)})
         </button>
       </div>
-      ${renderFleetSectionHtml()}
     `;
     document.getElementById("btn-close-insp")?.addEventListener("click", () => {
       state.selectedIsland = null;
@@ -165,7 +191,6 @@ function renderInspector() {
     document.getElementById("btn-recon-isl")?.addEventListener("click", () => {
       sendResearchShipToIsland(isl.id);
     });
-    bindFleetButtons();
     return;
   }
 
@@ -187,7 +212,7 @@ function renderInspector() {
       <div class="insp-title">${specMeta.icon} ${isl.name}</div>
       <button class="insp-close" id="btn-close-insp" type="button">✕</button>
     </div>
-    <div class="insp-sub">Добыча: <b>${specMeta.label}</b> + прибрежный лов рыбы · Цех: <b>${proc.icon} ${proc.name}</b></div>
+    <div class="insp-sub">Добыча: <b>${specMeta.label}</b> + прибрежный лов рыбы · Цех: <b>${proc.icon} ${proc.name}</b> · Порт: <b>${st.hasPort ? "⚓ Есть" : "— Нет"}</b></div>
     <div class="supply-meter">
       <div class="supply-meter-head">
         <span>🐟 Снабжение едой: ${supplyLabel}</span>
@@ -235,7 +260,7 @@ function renderInspector() {
         </button>
       </div>
     </div>
-    ${renderFleetSectionHtml()}
+    ${renderPortAndFleetSectionHtml(isl, st)}
   `;
 
   document.getElementById("btn-close-insp")?.addEventListener("click", () => {
@@ -251,7 +276,7 @@ function renderInspector() {
   document.getElementById("insp-up-ext")?.addEventListener("click", () => upgradeIslandExtraction(isl.id));
   document.getElementById("insp-up-proc")?.addEventListener("click", () => buildOrUpgradeProcessor(isl.id));
   document.getElementById("insp-ruin")?.addEventListener("click", () => excavateIslandRuin(isl.id));
-  bindFleetButtons();
+  bindPortAndFleetButtons(isl.id);
 }
 
 function buildSeaEventReward(ev) {
