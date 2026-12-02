@@ -1,4 +1,4 @@
-// Игровой цикл, рябь дождя, морские события (TTL 60 сек), камера и запуск игры
+// Игровой цикл, рябь дождя, морские события (TTL 60 сек), маршруты кораблей и запуск игры
 
 function spawnStormChests() {
   const unlocked = ISLAND_DEFS.filter(i => state.islands[i.id]?.unlocked);
@@ -71,9 +71,10 @@ function spawnSeaEvent() {
     x: ex,
     y: ey,
     age: 0,
-    ttl: SEA_EVENT_TTL
+    ttl: SEA_EVENT_TTL,
+    claimedByShipId: null
   });
-  toast(`🔭 Новое событие в море (60 сек): ${tpl.icon} ${tpl.label}`);
+  toast(`🔭 Новое событие в море (60 сек): ${tpl.icon} ${tpl.label} — отправьте корабль!`);
 }
 
 let dragState = { active: false, moved: false, startX: 0, startY: 0, origTx: 0, origTy: 0 };
@@ -208,13 +209,91 @@ document.getElementById("btn-reset-save")?.addEventListener("click", () => {
   localStorage.removeItem(SAVE_KEY);
   state = createDefaultState();
   renderAll();
-  toast("Прогресс сброшен. Снова 20 свободных людей!");
+  toast("Прогресс сброшен. Снова 20 свободных людей и 1 исследовательский корабль!");
 });
 
 window.addEventListener("pagehide", saveState);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) saveState();
 });
+
+function completeShipLeg(ship) {
+  const endX = ship.toX;
+  const endY = ship.toY;
+  ship.x = endX;
+  ship.y = endY;
+  ship.progress = 0;
+  ship.trail = [];
+
+  // Если корабль возвращался домой после рейса
+  if (ship.returning) {
+    ship.returning = false;
+    ship.missionType = null;
+    ship.reconTarget = null;
+    ship.eventId = null;
+    ship.to = null;
+    ship.toX = null;
+    ship.toY = null;
+    ship.fromX = ship.homeX;
+    ship.fromY = ship.homeY;
+    toast(`⚓ ${ship.name} вернулся на базу и готов к новому рейсу.`, "#1f8a7c");
+    saveState();
+    renderAll();
+    return;
+  }
+
+  // Прибытие на морское событие -> забираем награду и отправляемся обратно
+  if (ship.missionType === "event") {
+    const evIdx = state.seaEvents.findIndex(e => e.id === ship.eventId);
+    if (evIdx !== -1) {
+      const ev = state.seaEvents.splice(evIdx, 1)[0];
+      claimSeaEventReward(ev);
+    } else {
+      toast(`🌊 ${ship.name} прибыл к точке события, но оно уже уплыло. Возвращается домой.`, "#e69d24");
+    }
+    ship.eventId = null;
+    ship.returning = true;
+    startShipLeg(ship, ship.homeX, ship.homeY, {
+      missionType: "event",
+      returning: true
+    });
+    saveState();
+    renderAll();
+    return;
+  }
+
+  // Прибытие на остров для разведки -> открываем остров и возвращаемся домой
+  if (ship.missionType === "recon" && ship.reconTarget) {
+    const islId = ship.reconTarget;
+    const isl = ISLAND_DEFS.find(i => i.id === islId);
+    if (isl && state.islands[islId] && !state.islands[islId].unlocked) {
+      state.islands[islId].unlocked = true;
+      state.islands[islId].buildAnim = 1;
+      state.selectedIsland = islId;
+      gainRes({ gems: 1 });
+      spawnBuildParticles(isl.x, isl.y, "#ffd166", 20);
+      playTone(640, 0.28, "triangle", 0.06);
+      toast(`🏝️ ${ship.name} открыл «${isl.name}» (+1 💎) и возвращается на базу!`, "#26783a");
+    }
+    ship.reconTarget = null;
+    ship.returning = true;
+    startShipLeg(ship, ship.homeX, ship.homeY, {
+      missionType: "recon",
+      returning: true
+    });
+    saveState();
+    renderAll();
+    return;
+  }
+
+  // Обычный переход между точками
+  ship.missionType = null;
+  ship.reconTarget = null;
+  ship.eventId = null;
+  ship.to = null;
+  ship.toX = null;
+  ship.toY = null;
+}
 
 let lastTs = performance.now();
 let saveTimer = 0;
@@ -269,48 +348,22 @@ function tick(now) {
   }
 
   state.ships.forEach(ship => {
-    if (!ship.to) return;
-    const a = ISLAND_DEFS.find(i => i.id === ship.from);
-    const b = ISLAND_DEFS.find(i => i.id === ship.to);
-    if (!a || !b) {
-      ship.to = null;
-      ship.isRecon = false;
-      ship.reconTarget = null;
-      return;
-    }
+    if (ship.toX === null || ship.toY === null) return;
 
-    const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const speedBonus = hasRelic("wind_compass") ? 1.25 : 1.0;
-    const pxPerSec = 95 * speedBonus;
+    const startX = typeof ship.fromX === "number" ? ship.fromX : ship.x;
+    const startY = typeof ship.fromY === "number" ? ship.fromY : ship.y;
+    const dist = Math.hypot(ship.toX - startX, ship.toY - startY) || 1;
+    const role = ship.shipRole || ship.type || "research";
+    const roleMeta = SHIP_TYPES[role] || SHIP_TYPES.research;
+    const relicBonus = hasRelic("wind_compass") ? 1.25 : 1.0;
+    const pxPerSec = 95 * (roleMeta.speedMult || 1.0) * relicBonus;
 
     ship.progress += (pxPerSec * dt) / dist;
     if (ship.progress >= 1) {
-      ship.progress = 0;
-      ship.from = b.id;
-      ship.to = null;
-      ship.x = b.x;
-      ship.y = b.y;
-      ship.trail = [];
-
-      if (ship.isRecon && state.islands[b.id] && !state.islands[b.id].unlocked) {
-        ship.isRecon = false;
-        ship.reconTarget = null;
-        state.islands[b.id].unlocked = true;
-        state.islands[b.id].buildAnim = 1;
-        state.selectedIsland = b.id;
-        gainRes({ gems: 1 });
-        spawnBuildParticles(b.x, b.y, "#ffd166", 20);
-        playTone(640, 0.28, "triangle", 0.06);
-        toast(`🏝️ ${ship.name} открыл «${b.name}» (+1 💎)! Заселите жителей, чтобы начать добычу.`, "#26783a");
-        saveState();
-        renderAll();
-      } else {
-        ship.isRecon = false;
-        ship.reconTarget = null;
-      }
+      completeShipLeg(ship);
     } else {
-      ship.x = a.x + (b.x - a.x) * ship.progress;
-      ship.y = a.y + (b.y - a.y) * ship.progress;
+      ship.x = startX + (ship.toX - startX) * ship.progress;
+      ship.y = startY + (ship.toY - startY) * ship.progress;
       ship.trail = ship.trail || [];
       const lastPt = ship.trail[ship.trail.length - 1];
       if (!lastPt || Math.hypot(ship.x - lastPt.x, ship.y - lastPt.y) > 7) {
@@ -331,6 +384,17 @@ function tick(now) {
     ev.age = (ev.age || 0) + dt;
     if (ev.age >= (ev.ttl || SEA_EVENT_TTL)) {
       const expired = state.seaEvents.splice(i, 1)[0];
+      // Если корабль шёл к событию, но событие истекло — возвращаем корабль на базу
+      state.ships.forEach(ship => {
+        if (ship.missionType === "event" && !ship.returning && ship.eventId === expired.id) {
+          ship.eventId = null;
+          ship.returning = true;
+          startShipLeg(ship, ship.homeX, ship.homeY, {
+            missionType: "event",
+            returning: true
+          });
+        }
+      });
       toast(`⏳ Событие «${expired.label || "в море"}» исчезло (прошло 60 сек).`);
     }
   }
