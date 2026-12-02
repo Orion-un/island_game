@@ -1,21 +1,14 @@
-// Состояние игры, сохранение, колонизация, рост населения, налоги и переработка
+// Логика состояния: колонизация, рост населения, налоги, переработка и экономика
 
 const SEA_EVENT_TTL = 60;
 const MAX_OFFLINE_SEC = 6 * 3600;
 const OFFLINE_EFFICIENCY = 0.65;
 
-const BEACON_STAGES = [
-  { step: 1, title: "Фундамент на рифе", desc: "Выложить каменное основание для будущего маяка.", cost: { wood: 20, stone: 24, fish: 10 } },
-  { step: 2, title: "Башня из тёсаного камня", desc: "Возвести несущие стены маяка над прибоем.", cost: { wood: 30, stone: 36, gold: 25 } },
-  { step: 3, title: "Купол и линза", desc: "Установить отражатель и подготовить фонарную.", cost: { wood: 35, stone: 30, pearl: 10, gems: 2 } },
-  { step: 4, title: "Вечный Огонь архипелага", desc: "Зажечь маяк и объединить все колонии.", cost: { wood: 40, stone: 40, pearl: 16, gold: 50, gems: 4 } }
-];
-
 const RELIC_DEFS = [
-  { id: "sun_lens", name: "Солнечная линза", icon: "🔆", bonus: "Подсвечивает поселения и ускоряет работу колоний", island: "Солнечная гавань" },
-  { id: "depth_prism", name: "Призма глубин", icon: "🔮", bonus: "+25% к добыче жемчуга и рыбы у берегов", island: "Коралловый атолл" },
+  { id: "sun_lens", name: "Солнечная линза", icon: "🔆", bonus: "Подсвечивает поселения", island: "Солнечная гавань" },
+  { id: "depth_prism", name: "Призма глубин", icon: "🔮", bonus: "+25% к добыче жемчуга и рыбы", island: "Коралловый атолл" },
   { id: "wind_compass", name: "Компас ветров", icon: "🧭", bonus: "+25% к скорости кораблей в разведке", island: "Гранитный утёс" },
-  { id: "tide_heart", name: "Сердце прилива", icon: "💠", bonus: "+18% к автономной добыче всех колоний", island: "Селёдочный мыс" }
+  { id: "tide_heart", name: "Сердце прилива", icon: "💠", bonus: "+18% к автономной добыче колоний", island: "Селёдочный мыс" }
 ];
 
 function createDefaultState() {
@@ -85,6 +78,7 @@ function createDefaultState() {
     relics: [],
     chests: [],
     seaEvents: [],
+    ripples: [],
     particles: [],
     atlas: {
       islands: ["sun_haven"],
@@ -134,6 +128,7 @@ function loadState() {
       seaEvents: Array.isArray(parsed.seaEvents)
         ? parsed.seaEvents.map(ev => ({ ...ev, age: ev.age || 0, ttl: ev.ttl || SEA_EVENT_TTL }))
         : [],
+      ripples: [],
       particles: []
     };
 
@@ -144,10 +139,12 @@ function loadState() {
         const rates = calcRatesForState(merged);
         const gained = {};
         Object.entries(rates).forEach(([k, r]) => {
-          const amount = Math.floor(r * clampedSec * OFFLINE_EFFICIENCY);
-          if (amount > 0) {
-            gained[k] = amount;
-            merged.resources[k] = (merged.resources[k] || 0) + amount;
+          if (r > 0) {
+            const amount = Math.floor(r * clampedSec * OFFLINE_EFFICIENCY);
+            if (amount > 0) {
+              gained[k] = amount;
+              merged.resources[k] = (merged.resources[k] || 0) + amount;
+            }
           }
         });
         offlineReport = { seconds: Math.round(clampedSec), gained };
@@ -166,6 +163,7 @@ function saveState() {
     state.lastSavedAt = Date.now();
     const slim = {
       ...state,
+      ripples: [],
       particles: [],
       ships: state.ships.map(s => ({ ...s, trail: [] }))
     };
@@ -175,6 +173,26 @@ function saveState() {
 
 function hasRelic(id) {
   return Array.isArray(state.relics) && state.relics.includes(id);
+}
+
+function getSawmillDiscountMultiplier() {
+  let discount = 0;
+  ISLAND_DEFS.forEach(isl => {
+    if (isl.specialty !== "wood") return;
+    const st = state.islands[isl.id];
+    if (st && st.colonized && (st.processorLv || 0) > 0) {
+      discount += Math.min(0.35, st.processorLv * 0.08);
+    }
+  });
+  return Math.max(0.65, 1 - discount);
+}
+
+function applyDiscount(cost, mult) {
+  const out = {};
+  Object.entries(cost || {}).forEach(([k, v]) => {
+    if (v > 0) out[k] = Math.max(1, Math.round(v * mult));
+  });
+  return out;
 }
 
 function canAfford(cost) {
@@ -214,36 +232,52 @@ function getTotalPopulation() {
   );
 }
 
+function getSmokehouseFoodFactor() {
+  let bonus = 0;
+  ISLAND_DEFS.forEach(isl => {
+    if (isl.specialty !== "fish") return;
+    const st = state.islands[isl.id];
+    if (st && st.colonized && (st.processorLv || 0) > 0) {
+      bonus += Math.min(0.45, st.processorLv * 0.12);
+    }
+  });
+  return Math.max(0.55, 1 - bonus);
+}
+
+// Уровень жизни колонии (0..100):
+// зависит от запасов рыбы на душу населения, уровня благоустройства и цехов переработки
 function getIslandLivingScore(islId) {
   const st = state.islands[islId];
   if (!st || !st.colonized || (st.population || 0) <= 0) return 0;
   const totalPop = Math.max(1, getTotalPopulation());
   const fishPerPop = (state.resources.fish || 0) / totalPop;
-  const foodScore = Math.min(40, Math.round(fishPerPop * 18));
-  const comfortScore = Math.min(40, (st.livingLv || 1) * 10);
+  const foodScore = Math.min(42, Math.round(fishPerPop * 14));
+  const comfortScore = Math.min(38, (st.livingLv || 1) * 10);
   const procScore = Math.min(20, (st.processorLv || 0) * 6);
   return Math.min(100, foodScore + comfortScore + procScore);
 }
 
 function getExtractionUpgradeCost(st) {
   const lv = st.extractionLv || 1;
-  return { wood: 10 + lv * 7, stone: 6 + lv * 6 };
+  const raw = { wood: 10 + lv * 7, stone: 6 + lv * 6 };
+  return applyDiscount(raw, getSawmillDiscountMultiplier());
 }
 
 function getLivingUpgradeCost(st) {
   const lv = st.livingLv || 1;
-  return { wood: 8 + lv * 6, fish: 6 + lv * 5, gold: 5 + lv * 5 };
+  const raw = { wood: 8 + lv * 6, fish: 6 + lv * 5, gold: 5 + lv * 5 };
+  return applyDiscount(raw, getSawmillDiscountMultiplier());
 }
 
 function getProcessorUpgradeCost(isl, st) {
   const spec = SPECIALTY_PROCESSOR[isl.specialty];
   const nextLv = (st.processorLv || 0) + 1;
   const mult = 1 + (nextLv - 1) * 0.65;
-  const out = {};
+  const raw = {};
   Object.entries(spec.baseCost).forEach(([res, amt]) => {
-    out[res] = Math.round(amt * mult);
+    raw[res] = Math.round(amt * mult);
   });
-  return out;
+  return applyDiscount(raw, getSawmillDiscountMultiplier());
 }
 
 function sendColonistsToIsland(islId, count = 3) {
@@ -278,7 +312,7 @@ function transferPopulation(fromId, toId, count = 2) {
 
   const movable = Math.min(count, Math.max(0, (srcSt.population || 0) - 1));
   if (movable <= 0) {
-    if (typeof toast === "function") toast(`На «${srcIsl.name}» недостаточно жителей для переселения`, "#c43c2d");
+    if (typeof toast === "function") toast(`На «${srcIsl.name}» остаётся минимум 1 житель для охраны колонии`, "#c43c2d");
     return false;
   }
 
@@ -359,30 +393,49 @@ function excavateIslandRuin(islId) {
   return true;
 }
 
+// Логика экономики:
+// 1. Колонии автономно добывают профильный ресурс (wood/stone/pearl/fish) в зависимости от жителей, уровня добычи и погоды.
+// 2. Построенный цех переработки перерабатывает часть профильного сырья (уменьшая чистый прирост сырья) и усиливает отдачу:
+//    - Коптильня (fish): снижает расход рыбы на еду жителями;
+//    - Каменоломня/резка (stone) и Мастерская жемчуга (pearl): повышают налоги в золоте (gold);
+//    - Лесопилка (wood): удешевляет постройки и улучшения.
+// 3. Рыба расходуется на питание жителей. Золото идёт только с налогов. Самоцветы — за открытия, руины и морские события.
 function calcRatesForState(stObj) {
   const rates = { wood: 0, stone: 0, pearl: 0, fish: 0, gold: 0, gems: 0 };
   const wMult = stObj.weather === "rain" ? 1.15 : (stObj.weather === "fog" ? 0.9 : 1.0);
   const relicMult = (stObj.relics || []).includes("tide_heart") ? 1.18 : 1.0;
+  const foodFactor = getSmokehouseFoodFactor();
 
   ISLAND_DEFS.forEach(isl => {
     const st = stObj.islands && stObj.islands[isl.id];
     if (!st || !st.unlocked || !st.colonized || (st.population || 0) <= 0) return;
 
-    const popFactor = Math.sqrt(st.population) * 0.22;
+    const spec = SPECIALTY_PROCESSOR[isl.specialty];
+    const popFactor = Math.sqrt(st.population) * 0.24;
     const extMult = 1 + ((st.extractionLv || 1) - 1) * 0.35;
-    const procMult = 1 + (st.processorLv || 0) * 0.28;
     const specBoost = (isl.specialty === "pearl" || isl.specialty === "fish") && (stObj.relics || []).includes("depth_prism")
       ? 1.25
       : 1.0;
 
-    rates[isl.specialty] += popFactor * extMult * procMult * specBoost * wMult * relicMult;
+    // Добыча базового ресурса
+    const rawExtracted = popFactor * extMult * specBoost * wMult * relicMult;
+    rates[isl.specialty] += rawExtracted;
 
-    if (isl.specialty !== "fish" && st.population >= 4) {
-      rates.fish += st.population * 0.04;
-    }
+    // Переработка профильного сырья в цехе (если цех построен и есть ресурс на складе)
+    const procLv = st.processorLv || 0;
+    const hasRawStock = (stObj.resources && (stObj.resources[isl.specialty] || 0) > 1);
+    const procConsumption = procLv > 0 && hasRawStock
+      ? Math.min(rawExtracted * 0.35, spec.rawPerSec * procLv * 0.45)
+      : 0;
 
-    rates.gold += st.population * (0.09 + (st.livingLv || 1) * 0.03);
-    rates.fish -= st.population * 0.05;
+    rates[isl.specialty] -= procConsumption;
+
+    // Налоги в золоте с населения и уровня жизни + бонус цехов камня/жемчуга
+    const procTaxBonus = (isl.specialty === "stone" || isl.specialty === "pearl") ? procLv * 0.04 : 0;
+    rates.gold += st.population * (0.09 + (st.livingLv || 1) * 0.03 + procTaxBonus);
+
+    // Питание жителей рыбой (смягчается коптильней на рыбных островах)
+    rates.fish -= st.population * 0.05 * foodFactor;
   });
 
   return rates;
@@ -392,13 +445,15 @@ function calcRates() {
   return calcRatesForState(state);
 }
 
+// Рост населения колоний при уровне жизни >= 55% и наличии рыбы
 function growColoniesPopulation(dt) {
   ISLAND_DEFS.forEach(isl => {
     const st = state.islands[isl.id];
     if (!st || !st.unlocked || !st.colonized || (st.population || 0) <= 0) return;
 
     const livingScore = getIslandLivingScore(isl.id);
-    if (livingScore >= 55 && st.population < 25) {
+    const hasFood = (state.resources.fish || 0) > 1;
+    if (livingScore >= 55 && hasFood && st.population < 25) {
       const ratePerSec = (livingScore - 40) * 0.045;
       st.growthProgress = (st.growthProgress || 0) + ratePerSec * dt;
       if (st.growthProgress >= 100) {
@@ -409,7 +464,7 @@ function growColoniesPopulation(dt) {
         if (typeof toast === "function") toast(`На «${isl.name}» родился новый житель! Всего: ${st.population}`, "#26783a");
       }
     } else {
-      st.growthProgress = Math.max(0, (st.growthProgress || 0) - 2 * dt);
+      st.growthProgress = Math.max(0, (st.growthProgress || 0) - 2.5 * dt);
     }
   });
 }
