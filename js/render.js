@@ -383,6 +383,23 @@ function drawIsland25D(isl, st, isSelected, t) {
 
 function drawShips25D(t) {
   state.ships.forEach(ship => {
+    const role = ship.shipRole || ship.type || "research";
+    const isTrade = role === "trade";
+
+    // Пунктир маршрута текущего рейса
+    if (ship.toX !== null && ship.toY !== null) {
+      ctx.save();
+      ctx.strokeStyle = ship.returning ? "rgba(134, 239, 172, 0.55)" : "rgba(255, 224, 120, 0.65)";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 5]);
+      ctx.lineDashOffset = -t * 16;
+      ctx.beginPath();
+      ctx.moveTo(ship.x, ship.y);
+      ctx.lineTo(ship.toX, ship.toY);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     if (ship.trail && ship.trail.length > 1) {
       for (let i = 0; i < ship.trail.length; i++) {
         const pt = ship.trail[i];
@@ -399,22 +416,36 @@ function drawShips25D(t) {
     const sx = ship.x;
     const sy = ship.y + Math.sin(t * 3.2 + sx * 0.04) * 1.8;
 
-    drawSoftShadowEllipse(sx, sy + 5, 16, 6, 0.25);
+    drawSoftShadowEllipse(sx, sy + 5, isTrade ? 18 : 16, 6, 0.25);
 
     ctx.strokeStyle = "#3d200c";
     ctx.lineWidth = 1.8;
-    const hullGrad = ctx.createLinearGradient(sx - 14, sy + 2, sx + 14, sy + 8);
-    hullGrad.addColorStop(0, "#c2783e");
-    hullGrad.addColorStop(1, "#7d451c");
+    const hullGrad = ctx.createLinearGradient(sx - 15, sy + 2, sx + 15, sy + 8);
+    if (isTrade) {
+      hullGrad.addColorStop(0, "#d99b52");
+      hullGrad.addColorStop(1, "#8c5319");
+    } else {
+      hullGrad.addColorStop(0, "#c2783e");
+      hullGrad.addColorStop(1, "#7d451c");
+    }
     ctx.fillStyle = hullGrad;
     ctx.beginPath();
-    ctx.moveTo(sx - 15, sy + 2);
-    ctx.lineTo(sx + 16, sy + 2);
-    ctx.lineTo(sx + 12, sy + 8);
-    ctx.lineTo(sx - 11, sy + 8);
+    ctx.moveTo(sx - (isTrade ? 17 : 15), sy + 2);
+    ctx.lineTo(sx + (isTrade ? 18 : 16), sy + 2);
+    ctx.lineTo(sx + (isTrade ? 14 : 12), sy + 8);
+    ctx.lineTo(sx - (isTrade ? 13 : 11), sy + 8);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+
+    // Трюм / груз у торгового судна
+    if (isTrade) {
+      ctx.fillStyle = "#ffd166";
+      ctx.fillRect(sx - 7, sy - 2, 5, 4);
+      ctx.strokeRect(sx - 7, sy - 2, 5, 4);
+      ctx.fillRect(sx + 2, sy - 2, 5, 4);
+      ctx.strokeRect(sx + 2, sy - 2, 5, 4);
+    }
 
     ctx.fillStyle = "#5c2e0e";
     ctx.fillRect(sx - 1.5, sy - 16, 3, 18);
@@ -432,7 +463,23 @@ function drawShips25D(t) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#2e1707";
-    ctx.fillText(embObj.symbol, sx + 4, sy - 6);
+    ctx.fillText(isTrade ? "⛵" : embObj.symbol, sx + 4, sy - 6);
+
+    // Подпись роли/статуса над кораблём
+    let statusTag = isTrade ? "⛵ Торг" : "🧭 Разведка";
+    if (ship.returning) statusTag = "↩️ Домой";
+    else if (ship.missionType === "event") statusTag = "🌊 К событию";
+    else if (ship.missionType === "recon") statusTag = "🏝️ Разведка";
+
+    ctx.save();
+    ctx.font = "bold 9px 'Trebuchet MS', sans-serif";
+    ctx.textAlign = "center";
+    ctx.strokeStyle = "rgba(12, 22, 34, 0.85)";
+    ctx.lineWidth = 3;
+    ctx.fillStyle = "#fff8ea";
+    ctx.strokeText(`${ship.name} · ${statusTag}`, sx, sy - 22);
+    ctx.fillText(`${ship.name} · ${statusTag}`, sx, sy - 22);
+    ctx.restore();
   });
 }
 
@@ -476,23 +523,26 @@ function drawChestsAndEvents25D(t) {
     const bob = Math.sin(t * 2.5 + ev.y) * 2.2;
     const pulse = 15 + Math.sin(t * 2.5 + ev.y) * 2.5;
     const rem = Math.max(0, Math.ceil((ev.ttl || SEA_EVENT_TTL) - (ev.age || 0)));
+    const isClaimed = Boolean(ev.claimedByShipId);
 
-    ctx.strokeStyle = rem <= 12 ? "rgba(255, 118, 118, 0.88)" : "rgba(155, 250, 242, 0.82)";
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = isClaimed
+      ? "rgba(255, 209, 102, 0.95)"
+      : (rem <= 12 ? "rgba(255, 118, 118, 0.88)" : "rgba(155, 250, 242, 0.82)");
+    ctx.lineWidth = isClaimed ? 2.2 : 1.6;
     ctx.beginPath();
     ctx.ellipse(ev.x, ev.y + 5, pulse, pulse * 0.65, 0, 0, Math.PI * 2);
     ctx.stroke();
 
     const icon = ev.icon || (ev.kind === "bottle" ? "🍾" : ev.kind === "whale" ? "🐋" : "🧰");
-    drawMapBadge25D(ev.x, ev.y + bob, icon, "#fff8ea", "#3d200c");
+    drawMapBadge25D(ev.x, ev.y + bob, icon, isClaimed ? "#fff3b0" : "#fff8ea", "#3d200c");
 
     ctx.save();
     ctx.font = "bold 9px 'Trebuchet MS', sans-serif";
     ctx.textAlign = "center";
     ctx.strokeStyle = "rgba(10, 22, 34, 0.88)";
     ctx.lineWidth = 3;
-    ctx.fillStyle = rem <= 12 ? "#ff9e9e" : "#fff8ea";
-    const label = `${rem}с`;
+    ctx.fillStyle = isClaimed ? "#ffd166" : (rem <= 12 ? "#ff9e9e" : "#fff8ea");
+    const label = isClaimed ? `🧭 ${rem}с` : `${rem}с`;
     ctx.strokeText(label, ev.x, ev.y + bob + 17);
     ctx.fillText(label, ev.x, ev.y + bob + 17);
     ctx.restore();
@@ -546,6 +596,9 @@ function worldToScreenCss(wx, wy) {
 
 function syncIslandLabels() {
   if (!labelsOverlay) return;
+  const researchShip = getResearchShip();
+  const shipBusy = isShipBusy(researchShip);
+
   ISLAND_DEFS.forEach(isl => {
     const el = labelEls[isl.id];
     const st = state.islands[isl.id];
@@ -557,10 +610,10 @@ function syncIslandLabels() {
     let supplyHtml = "";
 
     if (!st.unlocked) {
-      const ready = canAfford(isl.unlockCost);
+      const ready = canAfford(isl.unlockCost) && !shipBusy;
       wy = isl.y - 4;
       mainText = `🌫️ ${isl.name}`;
-      subText = ready ? "✨ Готово к разведке" : "Нажмите для разведки";
+      subText = shipBusy ? "🧭 Корабль в рейсе" : (ready ? "✨ Готово к разведке" : "Нажмите для разведки");
     } else if (st.colonized && (st.population || 0) > 0) {
       const supply = getIslandFoodSupply(isl.id);
       const col = getFoodSupplyColor(supply);
@@ -579,7 +632,7 @@ function syncIslandLabels() {
     const pos = worldToScreenCss(wx, wy);
     el.style.left = `${pos.x.toFixed(1)}px`;
     el.style.top = `${pos.y.toFixed(1)}px`;
-    el.classList.toggle("selected", isSelected || (!st.unlocked && canAfford(isl.unlockCost)));
+    el.classList.toggle("selected", isSelected || (!st.unlocked && canAfford(isl.unlockCost) && !shipBusy));
     const nextHtml = `${mainText}${subText ? `<span class="sub-status">${subText}</span>` : ""}${supplyHtml}`;
     if (el.dataset.html !== nextHtml) {
       el.dataset.html = nextHtml;
