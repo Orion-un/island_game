@@ -1,4 +1,4 @@
-// Логика состояния: колонизация, рост населения, налоги, переработка и экономика
+// Общая экономика архипелага: добыча ресурсов и ловля рыбы населением каждого острова
 
 const SEA_EVENT_TTL = 60;
 const MAX_OFFLINE_SEC = 6 * 3600;
@@ -22,7 +22,6 @@ function createDefaultState() {
       colonized: Boolean(isl.initialUnlocked && (isl.initialPop || 0) > 0),
       population: isl.initialPop || 0,
       extractionLv: 1,
-      livingLv: 1,
       processorLv: 0,
       growthProgress: 0,
       buildAnim: 0,
@@ -86,7 +85,7 @@ function createDefaultState() {
       fauna: ["dolphin"],
       discoveries: 0
     },
-    lastLog: "Добро пожаловать! У вас 20 свободных людей для колонизации островов."
+    lastLog: "Жители каждого острова добывают его ресурс и ловят рыбу у берега: чем больше людей, тем выше добыча."
   };
 }
 
@@ -232,11 +231,11 @@ function getTotalPopulation() {
   );
 }
 
-function getSmokehouseFoodFactor() {
+function getSmokehouseFoodFactor(stObj = state) {
   let bonus = 0;
   ISLAND_DEFS.forEach(isl => {
     if (isl.specialty !== "fish") return;
-    const st = state.islands[isl.id];
+    const st = stObj.islands && stObj.islands[isl.id];
     if (st && st.colonized && (st.processorLv || 0) > 0) {
       bonus += Math.min(0.45, st.processorLv * 0.12);
     }
@@ -244,28 +243,112 @@ function getSmokehouseFoodFactor() {
   return Math.max(0.55, 1 - bonus);
 }
 
-// Уровень жизни колонии (0..100):
-// зависит от запасов рыбы на душу населения, уровня благоустройства и цехов переработки
-function getIslandLivingScore(islId) {
+// Расчёт добычи и расхода конкретного острова в зависимости от его населения
+function calcIslandProduction(isl, st, stObj = state) {
+  if (!st || !st.unlocked || !st.colonized || (st.population || 0) <= 0) {
+    return {
+      specialtyNet: 0,
+      fishCaught: 0,
+      fishConsumed: 0,
+      fishNet: 0,
+      goldPerSec: 0
+    };
+  }
+
+  const pop = st.population || 0;
+  const wMult = stObj.weather === "rain" ? 1.15 : (stObj.weather === "fog" ? 0.9 : 1.0);
+  const relicMult = (stObj.relics || []).includes("tide_heart") ? 1.18 : 1.0;
+  const depthPrismMult = (stObj.relics || []).includes("depth_prism") ? 1.25 : 1.0;
+  const extMult = 1 + ((st.extractionLv || 1) - 1) * 0.35;
+  const foodFactor = getSmokehouseFoodFactor(stObj);
+  const spec = SPECIALTY_PROCESSOR[isl.specialty];
+
+  // 1. Профильный ресурс острова: добывается пропорционально числу жителей
+  const perCapitaSpec = isl.specialty === "pearl" ? 0.08 : 0.13;
+  const specBoost = (isl.specialty === "pearl" || isl.specialty === "fish") ? depthPrismMult : 1.0;
+  const rawSpecialty = pop * perCapitaSpec * extMult * specBoost * wMult * relicMult;
+
+  const procLv = st.processorLv || 0;
+  const hasRawStock = (stObj.resources && (stObj.resources[isl.specialty] || 0) > 1);
+  const procConsumption = procLv > 0 && hasRawStock
+    ? Math.min(rawSpecialty * 0.35, spec.rawPerSec * procLv * 0.45)
+    : 0;
+
+  const specialtyNet = rawSpecialty - procConsumption;
+
+  // 2. Рыболовство населением: каждый житель ловит рыбу у берега;
+  // на рыбных островах (specialty === "fish") рыболовство идёт в профиле острова,
+  // а на остальных островах жители дополнительно ведут прибрежный лов рыбы
+  let fishCaught = 0;
+  if (isl.specialty === "fish") {
+    fishCaught = specialtyNet;
+  } else {
+    fishCaught = pop * 0.068 * (1 + ((st.extractionLv || 1) - 1) * 0.18) * depthPrismMult * wMult * relicMult;
+  }
+
+  // 3. Потребление рыбы жителями острова
+  const fishConsumed = pop * 0.052 * foodFactor;
+  const fishNet = fishCaught - fishConsumed;
+
+  // 4. Налоги в золоте с жителей
+  const procTaxBonus = (isl.specialty === "stone" || isl.specialty === "pearl") ? procLv * 0.04 : 0;
+  const goldPerSec = pop * (0.09 + procTaxBonus);
+
+  return {
+    specialtyNet,
+    fishCaught,
+    fishConsumed,
+    fishNet,
+    goldPerSec
+  };
+}
+
+// Индикатор снабжения острова едой (0..100%):
+// зависит от собственного улова/потребления острова, общего склада рыбы и баланса архипелага
+function getIslandFoodSupply(islId) {
+  const isl = ISLAND_DEFS.find(i => i.id === islId);
   const st = state.islands[islId];
-  if (!st || !st.colonized || (st.population || 0) <= 0) return 0;
+  if (!isl || !st || !st.unlocked || !st.colonized || (st.population || 0) <= 0) return 0;
+
   const totalPop = Math.max(1, getTotalPopulation());
-  const fishPerPop = (state.resources.fish || 0) / totalPop;
-  const foodScore = Math.min(42, Math.round(fishPerPop * 14));
-  const comfortScore = Math.min(38, (st.livingLv || 1) * 10);
-  const procScore = Math.min(20, (st.processorLv || 0) * 6);
-  return Math.min(100, foodScore + comfortScore + procScore);
+  const fishStock = state.resources.fish || 0;
+  const fishPerPerson = fishStock / totalPop;
+  const rates = calcRates();
+  const netFishRate = rates.fish || 0;
+  const prod = calcIslandProduction(isl, st);
+
+  // Доля от общего запаса рыбы на жителя
+  const stockScore = Math.min(58, Math.round((fishPerPerson / 4.2) * 58));
+
+  // Вклад собственного рыболовства острова
+  const localRatio = prod.fishConsumed > 0 ? prod.fishCaught / prod.fishConsumed : 1;
+  const localScore = Math.min(26, Math.max(4, Math.round(localRatio * 18)));
+
+  // Общий баланс рыбы по архипелагу
+  let balanceScore = 10;
+  if (netFishRate >= 0.04) balanceScore = 16;
+  else if (netFishRate < -0.15) balanceScore = 2;
+  else if (netFishRate < 0) balanceScore = 7;
+
+  const ruinBonus = st.ruinExcavated ? 4 : 0;
+  return Math.max(0, Math.min(100, stockScore + localScore + balanceScore + ruinBonus));
+}
+
+function getFoodSupplyColor(pct) {
+  if (pct >= 65) return "#4cd97b";
+  if (pct >= 35) return "#ffd166";
+  return "#ff6b6b";
+}
+
+function getFoodSupplyLabel(pct) {
+  if (pct >= 65) return "Сытно";
+  if (pct >= 35) return "На грани";
+  return "Дефицит рыбы";
 }
 
 function getExtractionUpgradeCost(st) {
   const lv = st.extractionLv || 1;
   const raw = { wood: 10 + lv * 7, stone: 6 + lv * 6 };
-  return applyDiscount(raw, getSawmillDiscountMultiplier());
-}
-
-function getLivingUpgradeCost(st) {
-  const lv = st.livingLv || 1;
-  const raw = { wood: 8 + lv * 6, fish: 6 + lv * 5, gold: 5 + lv * 5 };
   return applyDiscount(raw, getSawmillDiscountMultiplier());
 }
 
@@ -343,22 +426,6 @@ function upgradeIslandExtraction(islId) {
   return true;
 }
 
-function upgradeIslandLiving(islId) {
-  const isl = ISLAND_DEFS.find(i => i.id === islId);
-  const st = state.islands[islId];
-  if (!isl || !st || !st.colonized) return false;
-  const cost = getLivingUpgradeCost(st);
-  if (!spend(cost)) return false;
-
-  st.livingLv = (st.livingLv || 1) + 1;
-  st.buildAnim = 1;
-  if (typeof spawnBuildParticles === "function") spawnBuildParticles(isl.x, isl.y, "#86e3b9", 14);
-  if (typeof toast === "function") toast(`«${isl.name}»: уровень жизни повышен до ур. ${st.livingLv}`, "#26783a");
-  saveState();
-  if (typeof renderAll === "function") renderAll();
-  return true;
-}
-
 function buildOrUpgradeProcessor(islId) {
   const isl = ISLAND_DEFS.find(i => i.id === islId);
   const st = state.islands[islId];
@@ -383,59 +450,29 @@ function excavateIslandRuin(islId) {
   if (!spend({ gems: 1 })) return false;
 
   st.ruinExcavated = true;
-  st.livingLv = (st.livingLv || 1) + 1;
+  st.extractionLv = (st.extractionLv || 1) + 1;
   state.atlas.discoveries = (state.atlas.discoveries || 0) + 1;
   gainRes({ gems: 2 });
   if (typeof spawnBuildParticles === "function") spawnBuildParticles(isl.x, isl.y, "#64dfdf", 20);
-  if (typeof toast === "function") toast(`Руины «${isl.name}» исследованы: +2 💎 и рост благоустройства!`, "#e69d24");
+  if (typeof toast === "function") toast(`Руины «${isl.name}» исследованы: +2 💎 и рост добычи!`, "#e69d24");
   saveState();
   if (typeof renderAll === "function") renderAll();
   return true;
 }
 
-// Логика экономики:
-// 1. Колонии автономно добывают профильный ресурс (wood/stone/pearl/fish) в зависимости от жителей, уровня добычи и погоды.
-// 2. Построенный цех переработки перерабатывает часть профильного сырья (уменьшая чистый прирост сырья) и усиливает отдачу:
-//    - Коптильня (fish): снижает расход рыбы на еду жителями;
-//    - Каменоломня/резка (stone) и Мастерская жемчуга (pearl): повышают налоги в золоте (gold);
-//    - Лесопилка (wood): удешевляет постройки и улучшения.
-// 3. Рыба расходуется на питание жителей. Золото идёт только с налогов. Самоцветы — за открытия, руины и морские события.
 function calcRatesForState(stObj) {
   const rates = { wood: 0, stone: 0, pearl: 0, fish: 0, gold: 0, gems: 0 };
-  const wMult = stObj.weather === "rain" ? 1.15 : (stObj.weather === "fog" ? 0.9 : 1.0);
-  const relicMult = (stObj.relics || []).includes("tide_heart") ? 1.18 : 1.0;
-  const foodFactor = getSmokehouseFoodFactor();
 
   ISLAND_DEFS.forEach(isl => {
     const st = stObj.islands && stObj.islands[isl.id];
     if (!st || !st.unlocked || !st.colonized || (st.population || 0) <= 0) return;
 
-    const spec = SPECIALTY_PROCESSOR[isl.specialty];
-    const popFactor = Math.sqrt(st.population) * 0.24;
-    const extMult = 1 + ((st.extractionLv || 1) - 1) * 0.35;
-    const specBoost = (isl.specialty === "pearl" || isl.specialty === "fish") && (stObj.relics || []).includes("depth_prism")
-      ? 1.25
-      : 1.0;
-
-    // Добыча базового ресурса
-    const rawExtracted = popFactor * extMult * specBoost * wMult * relicMult;
-    rates[isl.specialty] += rawExtracted;
-
-    // Переработка профильного сырья в цехе (если цех построен и есть ресурс на складе)
-    const procLv = st.processorLv || 0;
-    const hasRawStock = (stObj.resources && (stObj.resources[isl.specialty] || 0) > 1);
-    const procConsumption = procLv > 0 && hasRawStock
-      ? Math.min(rawExtracted * 0.35, spec.rawPerSec * procLv * 0.45)
-      : 0;
-
-    rates[isl.specialty] -= procConsumption;
-
-    // Налоги в золоте с населения и уровня жизни + бонус цехов камня/жемчуга
-    const procTaxBonus = (isl.specialty === "stone" || isl.specialty === "pearl") ? procLv * 0.04 : 0;
-    rates.gold += st.population * (0.09 + (st.livingLv || 1) * 0.03 + procTaxBonus);
-
-    // Питание жителей рыбой (смягчается коптильней на рыбных островах)
-    rates.fish -= st.population * 0.05 * foodFactor;
+    const prod = calcIslandProduction(isl, st, stObj);
+    if (isl.specialty !== "fish") {
+      rates[isl.specialty] += prod.specialtyNet;
+    }
+    rates.fish += prod.fishNet;
+    rates.gold += prod.goldPerSec;
   });
 
   return rates;
@@ -445,16 +482,15 @@ function calcRates() {
   return calcRatesForState(state);
 }
 
-// Рост населения колоний при уровне жизни >= 55% и наличии рыбы
+// Естественный рост населения при хорошем снабжении рыбой (>= 65%)
 function growColoniesPopulation(dt) {
   ISLAND_DEFS.forEach(isl => {
     const st = state.islands[isl.id];
     if (!st || !st.unlocked || !st.colonized || (st.population || 0) <= 0) return;
 
-    const livingScore = getIslandLivingScore(isl.id);
-    const hasFood = (state.resources.fish || 0) > 1;
-    if (livingScore >= 55 && hasFood && st.population < 25) {
-      const ratePerSec = (livingScore - 40) * 0.045;
+    const foodSupply = getIslandFoodSupply(isl.id);
+    if (foodSupply >= 65 && st.population < 25) {
+      const ratePerSec = (foodSupply - 50) * 0.04;
       st.growthProgress = (st.growthProgress || 0) + ratePerSec * dt;
       if (st.growthProgress >= 100) {
         st.growthProgress -= 100;
