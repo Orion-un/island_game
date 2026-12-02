@@ -5,7 +5,7 @@ const WORLD_H = 820;
 const MIN_ZOOM = 0.75;
 const MAX_ZOOM = 2.1;
 
-const SAVE_KEY = "pocket_archipelago_v2_save";
+const SAVE_KEY = "pocket_archipelago_v3_save";
 
 const RES_META = {
   wood: { label: "Дерево", icon: "🪵", isCurrency: false },
@@ -29,15 +29,16 @@ const EMBLEMS = [
   { id: "star", symbol: "⭐" }
 ];
 
+// Цеха переработки привязаны к профилю острова:
+// тратят базовое сырьё колонии (wood/stone/pearl/fish) и дают бонус или ценный продукт
 const SPECIALTY_PROCESSOR = {
   wood: {
     id: "sawmill",
     name: "Лесопилка",
     icon: "🪚",
     rawResource: "wood",
-    rawPerCycle: 3,
-    outputLabel: "Пиломатериалы",
-    outputBonusType: "build_discount",
+    rawPerSec: 0.12,
+    outputLabel: "Брус и рейки (-20% к стройке и улучшениям)",
     baseCost: { wood: 18, stone: 10 }
   },
   stone: {
@@ -45,9 +46,8 @@ const SPECIALTY_PROCESSOR = {
     name: "Каменоломня и резка",
     icon: "⚒️",
     rawResource: "stone",
-    rawPerCycle: 3,
-    outputLabel: "Тёсаный камень",
-    outputBonusType: "infra_boost",
+    rawPerSec: 0.12,
+    outputLabel: "Тёсаный камень (+уровень жизни и налоги)",
     baseCost: { wood: 14, stone: 18 }
   },
   pearl: {
@@ -55,9 +55,8 @@ const SPECIALTY_PROCESSOR = {
     name: "Перламутровая мастерская",
     icon: "✨",
     rawResource: "pearl",
-    rawPerCycle: 2,
-    outputLabel: "Шлифованный жемчуг",
-    outputBonusType: "gem_craft",
+    rawPerSec: 0.08,
+    outputLabel: "Шлифованный жемчуг (бонус к налогам 🪙)",
     baseCost: { wood: 16, stone: 12, fish: 8 }
   },
   fish: {
@@ -65,9 +64,8 @@ const SPECIALTY_PROCESSOR = {
     name: "Коптильня и засолка",
     icon: "🔥",
     rawResource: "fish",
-    rawPerCycle: 4,
-    outputLabel: "Вяленая рыба",
-    outputBonusType: "qol_food",
+    rawPerSec: 0.14,
+    outputLabel: "Вяленая рыба (сытный паёк, меньше голода)",
     baseCost: { wood: 16, stone: 10 }
   }
 };
@@ -308,6 +306,7 @@ function createInitialState() {
     ],
     chests: [],
     seaEvents: [],
+    ripples: [],
     particles: [],
     timeOfDay: 0.35,
     day: 1,
