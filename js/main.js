@@ -1,4 +1,4 @@
-// Игровой цикл, управление камерой/кликами, морские события (TTL 60 сек) и запуск игры
+// Игровой цикл, рябь дождя, морские события (TTL 60 сек), камера и запуск игры
 
 function spawnStormChests() {
   const unlocked = ISLAND_DEFS.filter(i => state.islands[i.id]?.unlocked);
@@ -12,6 +12,27 @@ function spawnStormChests() {
   });
   if (state.chests.length > 4) state.chests.shift();
   toast("⛈️ После дождя к берегу прибило трофейный сундук!", "#e69d24");
+}
+
+function spawnRainRipples(dt) {
+  state.ripples = state.ripples || [];
+  if (state.weather === "rain") {
+    const count = Math.max(1, Math.round(dt * 18));
+    for (let i = 0; i < count; i++) {
+      if (state.ripples.length >= 90) state.ripples.shift();
+      state.ripples.push({
+        x: 60 + Math.random() * (WORLD_W - 120),
+        y: 60 + Math.random() * (WORLD_H - 120),
+        life: 0.65 + Math.random() * 0.35,
+        maxLife: 1.0,
+        maxRadius: 10 + Math.random() * 10
+      });
+    }
+  }
+  for (let i = state.ripples.length - 1; i >= 0; i--) {
+    state.ripples[i].life -= dt;
+    if (state.ripples[i].life <= 0) state.ripples.splice(i, 1);
+  }
 }
 
 function spawnSeaEvent() {
@@ -211,11 +232,12 @@ function tick(now) {
     if (k === "fish" && v < 0) {
       state.resources.fish = Math.max(0, (state.resources.fish || 0) + v * dt);
     } else {
-      state.resources[k] = (state.resources[k] || 0) + v * dt;
+      state.resources[k] = Math.max(0, (state.resources[k] || 0) + v * dt);
     }
   });
 
   growColoniesPopulation(dt);
+  spawnRainRipples(dt);
 
   state.timeOfDay = (state.timeOfDay + dt * 0.006) % 1;
 
