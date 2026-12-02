@@ -5,7 +5,7 @@ const WORLD_H = 820;
 const MIN_ZOOM = 0.75;
 const MAX_ZOOM = 2.1;
 
-const SAVE_KEY = "pocket_archipelago_v3_save";
+const SAVE_KEY = "pocket_archipelago_v5_save";
 
 const RES_META = {
   wood: { label: "Дерево", icon: "🪵", isCurrency: false },
@@ -30,7 +30,7 @@ const EMBLEMS = [
 ];
 
 // Цеха переработки привязаны к профилю острова:
-// тратят базовое сырьё колонии (wood/stone/pearl/fish) и дают бонус или ценный продукт
+// тратят базовое сырьё колонии и усиливают общую экономику архипелага
 const SPECIALTY_PROCESSOR = {
   wood: {
     id: "sawmill",
@@ -47,7 +47,7 @@ const SPECIALTY_PROCESSOR = {
     icon: "⚒️",
     rawResource: "stone",
     rawPerSec: 0.12,
-    outputLabel: "Тёсаный камень (+уровень жизни и налоги)",
+    outputLabel: "Тёсаный камень (бонус к налогам в золоте)",
     baseCost: { wood: 14, stone: 18 }
   },
   pearl: {
@@ -56,7 +56,7 @@ const SPECIALTY_PROCESSOR = {
     icon: "✨",
     rawResource: "pearl",
     rawPerSec: 0.08,
-    outputLabel: "Шлифованный жемчуг (бонус к налогам 🪙)",
+    outputLabel: "Шлифованный жемчуг (бонус к налогам в золоте)",
     baseCost: { wood: 16, stone: 12, fish: 8 }
   },
   fish: {
@@ -65,7 +65,7 @@ const SPECIALTY_PROCESSOR = {
     icon: "🔥",
     rawResource: "fish",
     rawPerSec: 0.14,
-    outputLabel: "Вяленая рыба (сытный паёк, меньше голода)",
+    outputLabel: "Вяленая рыба (экономит расход рыбы жителями)",
     baseCost: { wood: 16, stone: 10 }
   }
 };
@@ -264,7 +264,6 @@ function createInitialState() {
       colonized: Boolean(isl.initialUnlocked && isl.initialPop > 0),
       population: isl.initialPop || 0,
       extractionLv: 1,
-      livingLv: 1,
       processorLv: 0,
       growthProgress: 0,
       buildAnim: 0,
@@ -325,6 +324,6 @@ function createInitialState() {
       tx: 0,
       ty: 0
     },
-    lastLog: "Добро пожаловать! У вас 20 свободных людей для колонизации островов."
+    lastLog: "Жители каждого острова добывают его ресурс и ловят рыбу у берега: чем больше людей, тем выше добыча."
   };
 }
