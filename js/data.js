@@ -1,11 +1,11 @@
-// Константы мира, ресурсы, острова, переработка и морские события
+// Константы мира, ресурсы, острова, переработка, типы кораблей и морские события
 
 const WORLD_W = 1400;
 const WORLD_H = 820;
 const MIN_ZOOM = 0.75;
 const MAX_ZOOM = 2.1;
 
-const SAVE_KEY = "pocket_archipelago_v5_save";
+const SAVE_KEY = "pocket_archipelago_v6_save";
 
 const RES_META = {
   wood: { label: "Дерево", icon: "🪵", isCurrency: false },
@@ -14,6 +14,25 @@ const RES_META = {
   fish: { label: "Рыба", icon: "🐟", isCurrency: false },
   gold: { label: "Золото", icon: "🪙", isCurrency: true },
   gems: { label: "Самоцветы", icon: "💎", isCurrency: true }
+};
+
+const SHIP_TYPES = {
+  research: {
+    id: "research",
+    label: "Исследовательский",
+    icon: "🧭",
+    desc: "Открывает новые острова и отправляется к морским событиям.",
+    speedMult: 1.0,
+    buildCost: { wood: 18, stone: 8, gold: 12 }
+  },
+  trade: {
+    id: "trade",
+    label: "Торговый",
+    icon: "⛵",
+    desc: "Судно для будущих торговых маршрутов и поставок между островами.",
+    speedMult: 0.92,
+    buildCost: { wood: 24, stone: 12, gold: 18 }
+  }
 };
 
 const SAIL_COLORS = [
@@ -29,8 +48,6 @@ const EMBLEMS = [
   { id: "star", symbol: "⭐" }
 ];
 
-// Цеха переработки привязаны к профилю острова:
-// тратят базовое сырьё колонии и усиливают общую экономику архипелага
 const SPECIALTY_PROCESSOR = {
   wood: {
     id: "sawmill",
@@ -289,17 +306,28 @@ function createInitialState() {
       {
         id: "ship_1",
         name: "«Заря»",
-        type: "schooner",
+        shipRole: "research",
+        type: "research",
         sailColor: "cream",
         emblem: "compass",
         x: 430,
         y: 418,
+        homeX: 430,
+        homeY: 418,
+        homeIslandId: "sun_haven",
+        fromX: 430,
+        fromY: 418,
+        toX: null,
+        toY: null,
         from: "sun_haven",
         to: null,
         progress: 0,
         duration: 6,
-        isRecon: false,
+        missionType: null,
+        returning: false,
         reconTarget: null,
+        eventId: null,
+        pendingEventReward: null,
         trail: []
       }
     ],
@@ -324,6 +352,6 @@ function createInitialState() {
       tx: 0,
       ty: 0
     },
-    lastLog: "Жители каждого острова добывают его ресурс и ловят рыбу у берега: чем больше людей, тем выше добыча."
+    lastLog: "Исследовательский корабль «Заря» готов открывать острова и идти к морским событиям."
   };
 }
