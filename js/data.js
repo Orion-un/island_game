@@ -1,4 +1,4 @@
-// Константы мира, ресурсы, острова, переработка, типы кораблей и морские события
+// Константы мира, ресурсы, острова, переработка, морской порт, типы кораблей и морские события
 
 const WORLD_W = 1400;
 const WORLD_H = 820;
@@ -6,6 +6,12 @@ const MIN_ZOOM = 0.75;
 const MAX_ZOOM = 2.1;
 
 const SAVE_KEY = "pocket_archipelago_v6_save";
+
+const PORT_BUILD_COST = {
+  wood: 22,
+  stone: 14,
+  gold: 10
+};
 
 const RES_META = {
   wood: { label: "Дерево", icon: "🪵", isCurrency: false },
@@ -111,6 +117,7 @@ const ISLAND_DEFS = [
     midShallowColor: "#1d9bb8",
     unlockCost: { wood: 0, stone: 0, fish: 0 },
     initialUnlocked: true,
+    initialPort: true,
     initialPop: 6
   },
   {
@@ -136,6 +143,7 @@ const ISLAND_DEFS = [
     midShallowColor: "#1fa6b8",
     unlockCost: { wood: 18, stone: 10, fish: 10 },
     initialUnlocked: false,
+    initialPort: false,
     initialPop: 0
   },
   {
@@ -161,6 +169,7 @@ const ISLAND_DEFS = [
     midShallowColor: "#17829e",
     unlockCost: { wood: 24, stone: 14, fish: 12 },
     initialUnlocked: false,
+    initialPort: false,
     initialPop: 0
   },
   {
@@ -186,6 +195,7 @@ const ISLAND_DEFS = [
     midShallowColor: "#1a98ad",
     unlockCost: { wood: 20, stone: 14, fish: 8 },
     initialUnlocked: false,
+    initialPort: false,
     initialPop: 0
   },
   {
@@ -211,6 +221,7 @@ const ISLAND_DEFS = [
     midShallowColor: "#198da3",
     unlockCost: { wood: 32, stone: 24, fish: 16 },
     initialUnlocked: false,
+    initialPort: false,
     initialPop: 0
   },
   {
@@ -236,6 +247,7 @@ const ISLAND_DEFS = [
     midShallowColor: "#177d99",
     unlockCost: { wood: 40, stone: 34, fish: 22 },
     initialUnlocked: false,
+    initialPort: false,
     initialPop: 0
   }
 ];
@@ -278,6 +290,7 @@ function createInitialState() {
   ISLAND_DEFS.forEach(isl => {
     islands[isl.id] = {
       unlocked: Boolean(isl.initialUnlocked),
+      hasPort: Boolean(isl.initialPort),
       colonized: Boolean(isl.initialUnlocked && isl.initialPop > 0),
       population: isl.initialPop || 0,
       extractionLv: 1,
