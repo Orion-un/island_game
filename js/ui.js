@@ -93,7 +93,7 @@ function getShipStatusText(ship) {
   return (ship.shipRole || ship.type) === "trade" ? "В порту (готово к торговле)" : "В порту (ожидает приказа)";
 }
 
-function renderPortAndFleetSectionHtml(isl, st) {
+function renderPortAndFleetSectionHtml(isl, st, isOpen = null) {
   const portCost = getPortBuildCost();
   const hasPort = Boolean(st && st.hasPort);
   const portIslands = getPortIslands();
@@ -127,24 +127,37 @@ function renderPortAndFleetSectionHtml(isl, st) {
         ? `На этом острове нет порта — выберите остров с портом (${portIslands.map(i => i.name).join(", ")}) или сначала постройте порт здесь.`
         : "Ни на одном открытом острове пока нет морского порта.");
 
+  const openPort = isOpen ? isOpen("port") : "";
+  const openFleet = isOpen ? isOpen("fleet") : "";
+
   return `
-    <div class="section-block">
-      <div class="section-label">⚓ Морской порт острова</div>
-      ${portBlockHtml}
-    </div>
-    <div class="section-block">
-      <div class="section-label">🚢 Флот и верфь (🧭 Исследовательских: ${researchCount} · ⛵ Торговых: ${tradeCount})</div>
-      ${shipCards}
-      <div class="section-note">${fleetHint}</div>
-      <div class="action-row">
-        <button class="btn" id="btn-build-research-ship" type="button" ${canBuildHere && canAfford(SHIP_TYPES.research.buildCost) ? "" : "disabled"}>
-          🧭 Построить исследовательский (${rCost})
-        </button>
-        <button class="btn" id="btn-build-trade-ship" type="button" ${canBuildHere && canAfford(SHIP_TYPES.trade.buildCost) ? "" : "disabled"}>
-          ⛵ Построить торговый (${tCost})
-        </button>
+    <details class="insp-details" data-sec="port"${openPort}>
+      <summary class="insp-summary">
+        <span class="insp-summary-left"><span class="insp-arrow">▸</span><span>Морской порт острова</span></span>
+        <span class="insp-summary-meta">${hasPort ? "⚓ Есть" : "— Нет"}</span>
+      </summary>
+      <div class="insp-details-body">
+        ${portBlockHtml}
       </div>
-    </div>
+    </details>
+    <details class="insp-details" data-sec="fleet"${openFleet}>
+      <summary class="insp-summary">
+        <span class="insp-summary-left"><span class="insp-arrow">▸</span><span>Флот и верфь</span></span>
+        <span class="insp-summary-meta">🧭 ${researchCount} · ⛵ ${tradeCount}</span>
+      </summary>
+      <div class="insp-details-body">
+        ${shipCards}
+        <div class="section-note">${fleetHint}</div>
+        <div class="action-row">
+          <button class="btn" id="btn-build-research-ship" type="button" ${canBuildHere && canAfford(SHIP_TYPES.research.buildCost) ? "" : "disabled"}>
+            🧭 Построить исследовательский (${rCost})
+          </button>
+          <button class="btn" id="btn-build-trade-ship" type="button" ${canBuildHere && canAfford(SHIP_TYPES.trade.buildCost) ? "" : "disabled"}>
+            ⛵ Построить торговый (${tCost})
+          </button>
+        </div>
+      </div>
+    </details>
   `;
 }
 
@@ -208,7 +221,60 @@ function renderInspector() {
         ? ((st.population || 0) >= 25 ? "Достигнут предел колонии (25 жит.)" : "Снабжение рыбой хорошее — население растёт")
         : "Заселяйте больше жителей и улучшайте добычу, чтобы улов рыбы опережал расход");
 
+  const openSections = new Set(
+    Array.from(panel.querySelectorAll("details[data-sec][open]")).map(el => el.getAttribute("data-sec"))
+  );
+  const isOpen = secKey => (openSections.has(secKey) ? " open" : "");
+
   panel.innerHTML = `
+    <style>
+      .insp-details {
+        margin-top: 8px;
+        border: 1px solid rgba(255, 248, 234, 0.16);
+        border-radius: 10px;
+        background: rgba(10, 24, 38, 0.42);
+        overflow: hidden;
+      }
+      .insp-summary {
+        list-style: none;
+        cursor: pointer;
+        padding: 8px 10px;
+        font-weight: 700;
+        font-size: 12.5px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        user-select: none;
+        background: rgba(255, 255, 255, 0.04);
+      }
+      .insp-summary::-webkit-details-marker { display: none; }
+      .insp-summary-left {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+      .insp-arrow {
+        display: inline-block;
+        font-size: 10px;
+        opacity: 0.85;
+        transition: transform 0.18s ease;
+      }
+      .insp-details[open] .insp-arrow {
+        transform: rotate(90deg);
+      }
+      .insp-summary-meta {
+        font-size: 11px;
+        opacity: 0.78;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .insp-details-body {
+        padding: 8px 10px 10px;
+        border-top: 1px solid rgba(255, 248, 234, 0.1);
+      }
+    </style>
     <div class="insp-head">
       <div class="insp-title">${specMeta.icon} ${isl.name}</div>
       <button class="insp-close" id="btn-close-insp" type="button">✕</button>
@@ -230,38 +296,57 @@ function renderInspector() {
       <div class="stat-box">Рост населения<strong>📈 ${Math.floor(st.growthProgress || 0)}%</strong></div>
     </div>
     <div class="section-note">${growthHint}</div>
-    <div class="section-block">
-      <div class="section-label">Колонизация и переселение (свободно: 👥 ${state.freePeople || 0})</div>
-      <div class="action-row">
-        <button class="btn btn-accent" id="insp-send-3" type="button" ${(state.freePeople || 0) > 0 ? "" : "disabled"}>+3 жителя</button>
-        <button class="btn" id="insp-send-6" type="button" ${(state.freePeople || 0) > 0 ? "" : "disabled"}>+6 жителей</button>
+
+    <details class="insp-details" data-sec="colonization"${isOpen("colonization")}>
+      <summary class="insp-summary">
+        <span class="insp-summary-left"><span class="insp-arrow">▸</span><span>Колонизация и переселение</span></span>
+        <span class="insp-summary-meta">👥 ${state.freePeople || 0} своб.</span>
+      </summary>
+      <div class="insp-details-body">
+        <div class="action-row">
+          <button class="btn btn-accent" id="insp-send-3" type="button" ${(state.freePeople || 0) > 0 ? "" : "disabled"}>+3 жителя</button>
+          <button class="btn" id="insp-send-6" type="button" ${(state.freePeople || 0) > 0 ? "" : "disabled"}>+6 жителей</button>
+        </div>
+        ${otherColonies.length ? `
+          <div class="transfer-controls">
+            <select id="insp-transfer-sel">${otherColonies.map(o => `<option value="${o.id}">${o.name}</option>`).join("")}</select>
+            <button class="btn" id="insp-transfer-2" type="button" ${(st.population || 0) > 1 ? "" : "disabled"}>2 жит. ➔</button>
+          </div>` : ""}
       </div>
-      ${otherColonies.length ? `
-        <div class="transfer-controls">
-          <select id="insp-transfer-sel">${otherColonies.map(o => `<option value="${o.id}">${o.name}</option>`).join("")}</select>
-          <button class="btn" id="insp-transfer-2" type="button" ${(st.population || 0) > 1 ? "" : "disabled"}>2 жит. ➔</button>
-        </div>` : ""}
-    </div>
-    <div class="section-block">
-      <div class="section-label">Орудия труда и переработка (ур. добычи: ${st.extractionLv || 1}, цех: ${st.processorLv || 0})</div>
-      <div class="action-row">
-        <button class="btn" id="insp-up-ext" type="button" ${st.colonized && canAfford(extCost) ? "" : "disabled"}>⛏️ Добыча и снасти (${formatResList(extCost)})</button>
+    </details>
+
+    <details class="insp-details" data-sec="tools"${isOpen("tools")}>
+      <summary class="insp-summary">
+        <span class="insp-summary-left"><span class="insp-arrow">▸</span><span>Орудия труда и переработка</span></span>
+        <span class="insp-summary-meta">ур. ${st.extractionLv || 1} · цех ${st.processorLv || 0}</span>
+      </summary>
+      <div class="insp-details-body">
+        <div class="action-row">
+          <button class="btn" id="insp-up-ext" type="button" ${st.colonized && canAfford(extCost) ? "" : "disabled"}>⛏️ Добыча и снасти (${formatResList(extCost)})</button>
+        </div>
+        <div class="action-row">
+          <button class="btn btn-accent" id="insp-up-proc" type="button" ${st.colonized && canAfford(procCost) ? "" : "disabled"}>
+            ${proc.icon} ${(st.processorLv || 0) === 0 ? "Построить" : "Улучшить"} ${proc.name} ур. ${(st.processorLv || 0) + 1} (${formatResList(procCost)})
+          </button>
+        </div>
       </div>
-      <div class="action-row">
-        <button class="btn btn-accent" id="insp-up-proc" type="button" ${st.colonized && canAfford(procCost) ? "" : "disabled"}>
-          ${proc.icon} ${(st.processorLv || 0) === 0 ? "Построить" : "Улучшить"} ${proc.name} ур. ${(st.processorLv || 0) + 1} (${formatResList(procCost)})
-        </button>
+    </details>
+
+    <details class="insp-details" data-sec="ruins"${isOpen("ruins")}>
+      <summary class="insp-summary">
+        <span class="insp-summary-left"><span class="insp-arrow">▸</span><span>Руины и самоцветы</span></span>
+        <span class="insp-summary-meta">${st.ruinExcavated ? "💎 Открыто" : "💎 Доступно"}</span>
+      </summary>
+      <div class="insp-details-body">
+        <div class="action-row">
+          <button class="btn" id="insp-ruin" type="button" ${!st.ruinExcavated && (state.resources.gems || 0) >= 1 ? "" : "disabled"}>
+            ${st.ruinExcavated ? "💎 Руины исследованы" : "💎 Исследовать (1 💎 ➔ +2 💎)"}
+          </button>
+        </div>
       </div>
-    </div>
-    <div class="section-block">
-      <div class="section-label">Руины и самоцветы</div>
-      <div class="action-row">
-        <button class="btn" id="insp-ruin" type="button" ${!st.ruinExcavated && (state.resources.gems || 0) >= 1 ? "" : "disabled"}>
-          ${st.ruinExcavated ? "💎 Руины исследованы" : "💎 Исследовать (1 💎 ➔ +2 💎)"}
-        </button>
-      </div>
-    </div>
-    ${renderPortAndFleetSectionHtml(isl, st)}
+    </details>
+
+    ${renderPortAndFleetSectionHtml(isl, st, isOpen)}
   `;
 
   document.getElementById("btn-close-insp")?.addEventListener("click", () => {
@@ -343,6 +428,14 @@ function handleSeaEventClick(ev) {
   sendResearchShipToEvent(ev);
 }
 
+function renderAll() {
+  syncIslandLabels();
+  renderTopBar();
+  updateEnvironmentVisuals();
+  applyCamera();
+  renderInspector();
+}
+
 function handleCanvasEventHit(wx, wy, extraRadius = 10) {
   if (typeof findSeaEventAtWorldPos !== "function") return null;
   const ev = findSeaEventAtWorldPos(wx, wy, extraRadius);
@@ -351,12 +444,4 @@ function handleCanvasEventHit(wx, wy, extraRadius = 10) {
     return ev;
   }
   return null;
-}
-
-function renderAll() {
-  syncIslandLabels();
-  renderTopBar();
-  updateEnvironmentVisuals();
-  applyCamera();
-  renderInspector();
 }
