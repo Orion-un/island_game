@@ -1123,36 +1123,50 @@ function renderStrategyScene(t) {
     }
   }
  if (state.weather === "fog") {
-    const fogCloudCount = 26;
-    for (let i = 0; i < fogCloudCount; i++) {
-      const h1 = hash2(i + 101, 17);
-      const h2 = hash2(i + 203, 53);
-      const h3 = hash2(i + 307, 89);
+    const padX = 240;
+    const padY = 140;
+    const visMinX = -txScreen / effScale - padX;
+    const visMaxX = (w - txScreen) / effScale + padX;
+    const visMinY = -tyScreen / effScale - padY;
+    const visMaxY = (h - tyScreen) / effScale + padY;
 
-      const spanW = WORLD_W + 340;
-      const speed = 11 + h3 * 13;
-      const baseX = h1 * spanW - 170;
-      const fx = (((baseX + t * speed) % spanW) + spanW) % spanW - 170;
+    const cellW = 240;
+    const cellH = 150;
+    const startCol = Math.floor(visMinX / cellW);
+    const endCol = Math.ceil(visMaxX / cellW);
+    const startRow = Math.floor(visMinY / cellH);
+    const endRow = Math.ceil(visMaxY / cellH);
 
-      const spanH = WORLD_H + 140;
-      const bobAmp = 6 + h2 * 10;
-      const fy = ((h2 * spanH - 70) % spanH + spanH) % spanH - 70 + Math.sin(t * 0.45 + i * 1.3) * bobAmp;
+    for (let row = startRow; row <= endRow; row++) {
+      for (let col = startCol; col <= endCol; col++) {
+        const h1 = hash2(col * 31 + 101, row * 47 + 17);
+        const h2 = hash2(col * 59 + 203, row * 73 + 53);
+        const h3 = hash2(col * 83 + 307, row * 97 + 89);
 
-      const rx = 68 + h1 * 76;
-      const ry = 24 + h2 * 24;
-      const alpha = 0.08 + h3 * 0.08;
+        const speed = 12 + h3 * 14;
+        const rawX = col * cellW + h1 * cellW + t * speed;
+        const spanX = Math.max(cellW, (endCol - startCol + 1) * cellW);
+        const fx = visMinX + ((((rawX - visMinX) % spanX) + spanX) % spanX);
 
-      const puffGrad = ctx.createRadialGradient(fx, fy - ry * 0.15, rx * 0.12, fx, fy, rx);
-      puffGrad.addColorStop(0, `rgba(218, 224, 232, ${alpha.toFixed(3)})`);
-      puffGrad.addColorStop(0.55, `rgba(182, 192, 204, ${(alpha * 0.72).toFixed(3)})`);
-      puffGrad.addColorStop(1, "rgba(165, 176, 190, 0)");
+        const bobAmp = 6 + h2 * 10;
+        const fy = row * cellH + h2 * cellH + Math.sin(t * 0.45 + col * 1.1 + row * 1.7) * bobAmp;
 
-      ctx.fillStyle = puffGrad;
-      ctx.beginPath();
-      ctx.ellipse(fx, fy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.ellipse(fx - rx * 0.42, fy + ry * 0.12, rx * 0.68, ry * 0.72, 0, 0, Math.PI * 2);
-      ctx.ellipse(fx + rx * 0.44, fy + ry * 0.1, rx * 0.72, ry * 0.75, 0, 0, Math.PI * 2);
-      ctx.fill();
+        const rx = 72 + h1 * 78;
+        const ry = 26 + h2 * 24;
+        const alpha = 0.09 + h3 * 0.08;
+
+        const puffGrad = ctx.createRadialGradient(fx, fy - ry * 0.15, rx * 0.12, fx, fy, rx);
+        puffGrad.addColorStop(0, `rgba(218, 224, 232, ${alpha.toFixed(3)})`);
+        puffGrad.addColorStop(0.55, `rgba(182, 192, 204, ${(alpha * 0.75).toFixed(3)})`);
+        puffGrad.addColorStop(1, "rgba(165, 176, 190, 0)");
+
+        ctx.fillStyle = puffGrad;
+        ctx.beginPath();
+        ctx.ellipse(fx, fy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.ellipse(fx - rx * 0.42, fy + ry * 0.12, rx * 0.68, ry * 0.72, 0, 0, Math.PI * 2);
+        ctx.ellipse(fx + rx * 0.44, fy + ry * 0.1, rx * 0.72, ry * 0.75, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
