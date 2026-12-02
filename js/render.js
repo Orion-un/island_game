@@ -303,16 +303,56 @@ function drawBadgeTag(cx, cy, label, borderCol) {
   ctx.fillText(label, cx, by + h / 2 + 0.5);
   ctx.restore();
 }
+if (st.colonized && (st.population || 0) > 0) {
+    items.push({ y: y - 10, draw: () => drawCozyHouse25D(x - 18, y - 10, isl.roof, isl.roofDark, nightGlow) });
+    if (isl.landmark === "cozy_farm" || (st.processorLv || 0) > 0) {
+      items.push({ y: y - 14, draw: () => drawMill25D(x + 18, y - 14, t) });
+    }
+    items.push({ y: y + 14, draw: () => drawWoodenFence25D(x - 24, y + 14, 4) });
+    items.push({
+      y: y + 18,
+      draw: () => drawBadgeTag(x, y + 18, `👥${st.population}`, "#3ea342")
+    });
+    if ((st.processorLv || 0) > 0) {
+      items.push({
+        y: y - 12,
+        draw: () => drawBadgeTag(x + isl.rx * 0.42, y - 12, `🏭${st.processorLv}`, "#48cae4")
+      });
+    }
+  }
+
+  const rx = x - isl.rx * 0.32;
+  const ry = y + isl.ry * 0.34;
+  items.push({
+    y: ry,
+    draw: () => {
+      drawSoftShadowEllipse(rx, ry + 2, 11, 4, 0.24);
+      const colMain = st.ruinExcavated ? "#48e5d8" : "#9aaab8";
+      const colTop = st.ruinExcavated ? "#ffd166" : "#6c7d8c";
+      ctx.fillStyle = colMain;
+      ctx.strokeStyle = "#2c3845";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(rx - 7, ry - 9, 4, 10);
+      ctx.strokeRect(rx - 7, ry - 9, 4, 10);
+      ctx.fillRect(rx + 3, ry - 11, 4, 12);
+      ctx.strokeRect(rx + 3, ry - 11, 4, 12);
+      ctx.fillStyle = colTop;
+      ctx.fillRect(rx - 9, ry - 13, 18, 3);
+    }
+  });
+
+  items.sort((a, bItem) => a.y - bItem.y);
+  items.forEach(it => it.draw());
+}
 
 function drawIslandStructures25D(isl, st, t) {
   const x = isl.x;
   const y = isl.y;
-  const b = st.buildings || {};
   const nightGlow = isNight() || hasRelic("sun_lens");
   const items = [];
 
   // Тропинка от причала к центру острова
-  ctx.save();
+ctx.save();
   ctx.strokeStyle = "rgba(232, 194, 125, 0.72)";
   ctx.lineWidth = 5;
   ctx.lineCap = "round";
@@ -899,13 +939,27 @@ function drawChestsAndEvents25D(t) {
   state.seaEvents.forEach(ev => {
     const bob = Math.sin(t * 2.5 + ev.y) * 2.2;
     const pulse = 15 + Math.sin(t * 2.5 + ev.y) * 2.5;
-    ctx.strokeStyle = "rgba(155, 250, 242, 0.82)";
+    const rem = Math.max(0, Math.ceil((ev.ttl || SEA_EVENT_TTL) - (ev.age || 0)));
+
+    ctx.strokeStyle = rem <= 12 ? "rgba(255, 118, 118, 0.88)" : "rgba(155, 250, 242, 0.82)";
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.ellipse(ev.x, ev.y + 5, pulse, pulse * 0.65, 0, 0, Math.PI * 2);
     ctx.stroke();
-    const icon = ev.kind === "bottle" ? "🍾" : ev.kind === "merchant" ? "⛵" : "🐋";
+
+    const icon = ev.icon || (ev.kind === "bottle" ? "🍾" : ev.kind === "whale" ? "🐋" : "🧰");
     drawMapBadge25D(ev.x, ev.y + bob, icon, "#fff8ea", "#3d200c");
+
+    ctx.save();
+    ctx.font = "bold 9px 'Trebuchet MS', sans-serif";
+    ctx.textAlign = "center";
+    ctx.strokeStyle = "rgba(10, 22, 34, 0.88)";
+    ctx.lineWidth = 3;
+    ctx.fillStyle = rem <= 12 ? "#ff9e9e" : "#fff8ea";
+    const label = `${rem}с`;
+    ctx.strokeText(label, ev.x, ev.y + bob + 17);
+    ctx.fillText(label, ev.x, ev.y + bob + 17);
+    ctx.restore();
   });
 }
 
@@ -986,7 +1040,7 @@ function syncIslandLabels() {
     let wx = isl.x;
     let wy = isl.y + isl.ry + 18;
     let mainText = `${RES_META[isl.specialty]?.icon || ""} ${isl.name}`;
-    let subText = "";
+    let subText = st.colonized ? `👥 ${st.population} жит.` : "Не колонизирован";
 
     if (!st.unlocked) {
       const ready = canAfford(isl.unlockCost);
