@@ -1122,9 +1122,38 @@ function renderStrategyScene(t) {
       }
     }
   }
-  if (state.weather === "fog") {
-    ctx.fillStyle = "rgba(225, 244, 247, 0.22)";
-    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+ if (state.weather === "fog") {
+    const fogCloudCount = 26;
+    for (let i = 0; i < fogCloudCount; i++) {
+      const h1 = hash2(i + 101, 17);
+      const h2 = hash2(i + 203, 53);
+      const h3 = hash2(i + 307, 89);
+
+      const spanW = WORLD_W + 340;
+      const speed = 11 + h3 * 13;
+      const baseX = h1 * spanW - 170;
+      const fx = (((baseX + t * speed) % spanW) + spanW) % spanW - 170;
+
+      const spanH = WORLD_H + 140;
+      const bobAmp = 6 + h2 * 10;
+      const fy = ((h2 * spanH - 70) % spanH + spanH) % spanH - 70 + Math.sin(t * 0.45 + i * 1.3) * bobAmp;
+
+      const rx = 68 + h1 * 76;
+      const ry = 24 + h2 * 24;
+      const alpha = 0.08 + h3 * 0.08;
+
+      const puffGrad = ctx.createRadialGradient(fx, fy - ry * 0.15, rx * 0.12, fx, fy, rx);
+      puffGrad.addColorStop(0, `rgba(218, 224, 232, ${alpha.toFixed(3)})`);
+      puffGrad.addColorStop(0.55, `rgba(182, 192, 204, ${(alpha * 0.72).toFixed(3)})`);
+      puffGrad.addColorStop(1, "rgba(165, 176, 190, 0)");
+
+      ctx.fillStyle = puffGrad;
+      ctx.beginPath();
+      ctx.ellipse(fx, fy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.ellipse(fx - rx * 0.42, fy + ry * 0.12, rx * 0.68, ry * 0.72, 0, 0, Math.PI * 2);
+      ctx.ellipse(fx + rx * 0.44, fy + ry * 0.1, rx * 0.72, ry * 0.75, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   ctx.restore();
