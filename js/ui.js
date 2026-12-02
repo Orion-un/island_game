@@ -1,4 +1,4 @@
-// Интерфейс пользователя: ресурсы и люди, колонизация, переработка и события
+// Интерфейс пользователя: общая экономика, добыча и рыбалка населением
 
 let audioCtx = null;
 
@@ -131,25 +131,38 @@ function renderInspector() {
     return;
   }
 
-  const livingScore = getIslandLivingScore(isl.id);
+  const foodSupply = getIslandFoodSupply(isl.id);
+  const supplyColor = getFoodSupplyColor(foodSupply);
+  const supplyLabel = getFoodSupplyLabel(foodSupply);
+  const prod = calcIslandProduction(isl, st);
   const extCost = getExtractionUpgradeCost(st);
-  const livCost = getLivingUpgradeCost(st);
   const procCost = getProcessorUpgradeCost(isl, st);
   const otherColonies = ISLAND_DEFS.filter(o => o.id !== isl.id && state.islands[o.id]?.colonized);
-  const growthHint = livingScore < 55
-    ? "Рост населения начнётся при уровне жизни от 55% и наличии рыбы"
-    : ((st.population || 0) >= 25 ? "Достигнут предел колонии (25 жит.)" : "Население растёт при хорошем уровне жизни");
+  const growthHint = !st.colonized
+    ? "Заселите первых жителей, чтобы началась добыча ресурсов и ловля рыбы"
+    : (foodSupply >= 65
+        ? ((st.population || 0) >= 25 ? "Достигнут предел колонии (25 жит.)" : "Снабжение рыбой хорошее — население растёт")
+        : "Заселяйте больше жителей и улучшайте добычу, чтобы улов рыбы опережал расход");
 
   panel.innerHTML = `
     <div class="insp-head">
       <div class="insp-title">${specMeta.icon} ${isl.name}</div>
       <button class="insp-close" id="btn-close-insp" type="button">✕</button>
     </div>
-    <div class="insp-sub">Добыча: <b>${specMeta.label}</b> · Переработка: <b>${proc.icon} ${proc.name}</b> (${proc.outputLabel})</div>
+    <div class="insp-sub">Добыча: <b>${specMeta.label}</b> + прибрежный лов рыбы · Цех: <b>${proc.icon} ${proc.name}</b></div>
+    <div class="supply-meter">
+      <div class="supply-meter-head">
+        <span>🐟 Снабжение едой: ${supplyLabel}</span>
+        <span>${foodSupply}%</span>
+      </div>
+      <div class="supply-track">
+        <div class="supply-fill" style="width:${foodSupply}%;background:${supplyColor}"></div>
+      </div>
+    </div>
     <div class="stats-grid">
       <div class="stat-box">Жители<strong>👥 ${st.population || 0} чел.</strong></div>
-      <div class="stat-box">Уровень жизни<strong>💚 ${livingScore}% (ур. ${st.livingLv || 1})</strong></div>
-      <div class="stat-box">Добыча<strong>${specMeta.icon} Ур. ${st.extractionLv || 1}</strong></div>
+      <div class="stat-box">Добыча (${specMeta.label})<strong>${specMeta.icon} +${prod.specialtyNet.toFixed(2)}/с</strong></div>
+      <div class="stat-box">Улов / расход рыбы<strong>🐟 +${prod.fishCaught.toFixed(2)} / −${prod.fishConsumed.toFixed(2)}/с</strong></div>
       <div class="stat-box">Рост населения<strong>📈 ${Math.floor(st.growthProgress || 0)}%</strong></div>
     </div>
     <div class="section-note">${growthHint}</div>
@@ -166,10 +179,9 @@ function renderInspector() {
         </div>` : ""}
     </div>
     <div class="section-block">
-      <div class="section-label">Показатели и цех переработки</div>
+      <div class="section-label">Орудия труда и переработка (ур. добычи: ${st.extractionLv || 1}, цех: ${st.processorLv || 0})</div>
       <div class="action-row">
-        <button class="btn" id="insp-up-ext" type="button" ${st.colonized && canAfford(extCost) ? "" : "disabled"}>⛏️ Добыча (${formatResList(extCost)})</button>
-        <button class="btn" id="insp-up-liv" type="button" ${st.colonized && canAfford(livCost) ? "" : "disabled"}>🏡 Жизнь (${formatResList(livCost)})</button>
+        <button class="btn" id="insp-up-ext" type="button" ${st.colonized && canAfford(extCost) ? "" : "disabled"}>⛏️ Добыча и снасти (${formatResList(extCost)})</button>
       </div>
       <div class="action-row">
         <button class="btn btn-accent" id="insp-up-proc" type="button" ${st.colonized && canAfford(procCost) ? "" : "disabled"}>
@@ -198,7 +210,6 @@ function renderInspector() {
     if (targetId) transferPopulation(isl.id, targetId, 2);
   });
   document.getElementById("insp-up-ext")?.addEventListener("click", () => upgradeIslandExtraction(isl.id));
-  document.getElementById("insp-up-liv")?.addEventListener("click", () => upgradeIslandLiving(isl.id));
   document.getElementById("insp-up-proc")?.addEventListener("click", () => buildOrUpgradeProcessor(isl.id));
   document.getElementById("insp-ruin")?.addEventListener("click", () => excavateIslandRuin(isl.id));
 }
