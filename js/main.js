@@ -11,7 +11,7 @@ function spawnStormChests() {
     y: Math.round(target.y + Math.sin(angle) * (target.ry + 14))
   });
   if (state.chests.length > 4) state.chests.shift();
-  toast("⛈️ После шторма к берегу прибило трофейный сундук!", "#e69d24");
+  toast("⛈️ После дождя к берегу прибило трофейный сундук!", "#e69d24");
 }
 
 function spawnSeaEvent() {
@@ -19,11 +19,11 @@ function spawnSeaEvent() {
   const kinds = typeof SEA_EVENT_KINDS !== "undefined" && SEA_EVENT_KINDS.length
     ? SEA_EVENT_KINDS
     : [
-        { kind: "crate", icon: "🧰", label: "Плавающий ящик", desc: "Прибило припасы после шторма." },
-        { kind: "bottle", icon: "🍾", label: "Бутылка с картой", desc: "Шифр морехода и самоцветы." },
-        { kind: "whale", icon: "🐋", label: "Стая китов", desc: "Богатый улов рыбы у поверхности." },
-        { kind: "shoal", icon: "🐟", label: "Косяк рыбы", desc: "Свежий улов для колоний." },
-        { kind: "wreck", icon: "⚓", label: "Обломки брига", desc: "Редкие находки в море." }
+        { kind: "crate", icon: "🧰", label: "Плавающий ящик", desc: "Прибило припасы." },
+        { kind: "bottle", icon: "🍾", label: "Бутылка с картой", desc: "Шифр и самоцветы." },
+        { kind: "whale", icon: "🐋", label: "Стая китов", desc: "Богатый улов рыбы." },
+        { kind: "shoal", icon: "🐟", label: "Косяк рыбы", desc: "Свежий улов." },
+        { kind: "wreck", icon: "⚓", label: "Обломки брига", desc: "Редкие находки." }
       ];
 
   const tpl = kinds[Math.floor(Math.random() * kinds.length)];
@@ -80,7 +80,7 @@ function handleCanvasClick(clientX, clientY) {
   for (let i = state.seaEvents.length - 1; i >= 0; i--) {
     const ev = state.seaEvents[i];
     if (Math.hypot(pt.x - ev.x, pt.y - ev.y) <= 24) {
-      openSeaEventModal(ev);
+      handleSeaEventClick(ev);
       return;
     }
   }
@@ -90,12 +90,9 @@ function handleCanvasClick(clientX, clientY) {
     const dy = (pt.y - isl.y) / (isl.ry + 18);
     if (dx * dx + dy * dy <= 1.0) {
       state.selectedIsland = isl.id;
-      state.activeTab = "island";
-      state.panelOpen = true;
-      document.querySelectorAll(".bottom-dock [data-tab]").forEach(b => b.classList.toggle("active", b.dataset.tab === "island"));
       playTone(360, 0.1, "sine", 0.04);
       saveState();
-      renderSidePanel();
+      renderAll();
       return;
     }
   }
@@ -141,17 +138,17 @@ canvas.addEventListener("wheel", e => {
   zoomAt(factor, e.clientX, e.clientY);
 }, { passive: false });
 
-document.getElementById("zoom-in")?.addEventListener("click", () => {
+document.getElementById("btn-zoom-in")?.addEventListener("click", () => {
   const rect = canvas.getBoundingClientRect();
   zoomAt(1.2, rect.left + rect.width / 2, rect.top + rect.height / 2);
 });
 
-document.getElementById("zoom-out")?.addEventListener("click", () => {
+document.getElementById("btn-zoom-out")?.addEventListener("click", () => {
   const rect = canvas.getBoundingClientRect();
   zoomAt(1 / 1.2, rect.left + rect.width / 2, rect.top + rect.height / 2);
 });
 
-document.getElementById("zoom-reset")?.addEventListener("click", () => {
+document.getElementById("btn-zoom-reset")?.addEventListener("click", () => {
   state.camera = { scale: 1, tx: 0, ty: 0 };
   applyCamera();
   saveState();
@@ -186,46 +183,6 @@ canvas.addEventListener("touchend", () => {
   lastPinchDist = null;
 });
 
-document.querySelectorAll("[data-speed]").forEach(btn => {
-  btn.addEventListener("click", () => {
-    state.speed = Number(btn.dataset.speed);
-    document.querySelectorAll("[data-speed]").forEach(b => b.classList.toggle("active", b === btn));
-  });
-});
-
-const soundBtn = document.getElementById("sound-btn");
-if (soundBtn) {
-  soundBtn.textContent = state.sound ? "🔊 Звук" : "🔇 Тихо";
-  soundBtn.addEventListener("click", () => {
-    state.sound = !state.sound;
-    soundBtn.textContent = state.sound ? "🔊 Звук" : "🔇 Тихо";
-    if (state.sound) playTone(520, 0.15);
-    saveState();
-  });
-}
-
-document.querySelectorAll(".bottom-dock [data-tab]").forEach(btn => {
-  btn.addEventListener("click", () => {
-    state.activeTab = btn.dataset.tab;
-    state.panelOpen = true;
-    document.querySelectorAll(".bottom-dock [data-tab]").forEach(b => b.classList.toggle("active", b === btn));
-    renderSidePanel();
-  });
-});
-
-document.getElementById("close-panel")?.addEventListener("click", () => {
-  state.panelOpen = false;
-  renderSidePanel();
-});
-
-document.getElementById("reset-save")?.addEventListener("click", () => {
-  if (!confirm("Сбросить прогресс и начать «Карманный архипелаг» заново?")) return;
-  localStorage.removeItem(SAVE_KEY);
-  state = createDefaultState();
-  renderAll();
-  toast("Игра сброшена к началу!");
-});
-
 document.getElementById("btn-reset-save")?.addEventListener("click", () => {
   localStorage.removeItem(SAVE_KEY);
   state = createDefaultState();
@@ -249,7 +206,6 @@ function tick(now) {
   const dt = rawDt * (state.speed || 1);
   totalTime += dt;
 
-  // Начисление добычи, налогов и плавного расхода рыбы
   const rates = calcRates();
   Object.entries(rates).forEach(([k, v]) => {
     if (k === "fish" && v < 0) {
@@ -259,7 +215,6 @@ function tick(now) {
     }
   });
 
-  // Рост населения колоний при хорошем уровне жизни
   growColoniesPopulation(dt);
 
   state.timeOfDay = (state.timeOfDay + dt * 0.006) % 1;
@@ -291,7 +246,6 @@ function tick(now) {
     }
   }
 
-  // Движение кораблей (только разведка закрытых островов, без торговли между островами)
   state.ships.forEach(ship => {
     if (!ship.to) return;
     const a = ISLAND_DEFS.find(i => i.id === ship.from);
@@ -322,14 +276,12 @@ function tick(now) {
         state.islands[b.id].unlocked = true;
         state.islands[b.id].buildAnim = 1;
         state.selectedIsland = b.id;
-        state.activeTab = "island";
-        state.panelOpen = true;
         gainRes({ gems: 1 });
         spawnBuildParticles(b.x, b.y, "#ffd166", 20);
         playTone(640, 0.28, "triangle", 0.06);
         toast(`🏝️ ${ship.name} открыл «${b.name}» (+1 💎)! Можно отправлять людей для колонизации.`, "#26783a");
         saveState();
-        renderSidePanel();
+        renderAll();
       } else {
         ship.isRecon = false;
         ship.reconTarget = null;
@@ -346,7 +298,6 @@ function tick(now) {
     }
   });
 
-  // Спавн морских событий и их исчезновение ровно через 60 секунд
   eventSpawnTimer -= dt;
   if (eventSpawnTimer <= 0) {
     eventSpawnTimer = 16 + Math.random() * 10;
@@ -366,7 +317,6 @@ function tick(now) {
   updateEnvironmentVisuals();
   renderStrategyScene(totalTime);
   syncIslandLabels();
-  refreshPanelAffordability();
 
   saveTimer += rawDt;
   if (saveTimer >= 5) {
