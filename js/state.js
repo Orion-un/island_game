@@ -1,4 +1,4 @@
-// Общая экономика архипелага: добыча ресурсов и ловля рыбы населением каждого острова
+// Состояние игры, экономика и маршруты исследовательского корабля
 
 const SEA_EVENT_TTL = 60;
 const MAX_OFFLINE_SEC = 6 * 3600;
@@ -10,6 +10,63 @@ const RELIC_DEFS = [
   { id: "wind_compass", name: "Компас ветров", icon: "🧭", bonus: "+25% к скорости кораблей в разведке", island: "Гранитный утёс" },
   { id: "tide_heart", name: "Сердце прилива", icon: "💠", bonus: "+18% к автономной добыче колоний", island: "Селёдочный мыс" }
 ];
+
+function normalizeShipRecord(rawShip, defShip) {
+  const base = defShip || {
+    id: "ship_1",
+    name: "«Заря»",
+    shipRole: "research",
+    type: "research",
+    sailColor: "cream",
+    emblem: "compass",
+    x: 430,
+    y: 418,
+    homeX: 430,
+    homeY: 418,
+    homeIslandId: "sun_haven",
+    fromX: 430,
+    fromY: 418,
+    toX: null,
+    toY: null,
+    from: "sun_haven",
+    to: null,
+    progress: 0,
+    duration: 6,
+    missionType: null,
+    returning: false,
+    reconTarget: null,
+    eventId: null,
+    pendingEventReward: null,
+    trail: []
+  };
+
+  const role = rawShip.shipRole || (rawShip.type === "trade" ? "trade" : "research");
+  const homeIsl = ISLAND_DEFS.find(i => i.id === (rawShip.homeIslandId || rawShip.from || "sun_haven")) || ISLAND_DEFS[0];
+  const hx = typeof rawShip.homeX === "number" ? rawShip.homeX : homeIsl.x;
+  const hy = typeof rawShip.homeY === "number" ? rawShip.homeY : homeIsl.y + homeIsl.ry + 10;
+
+  return {
+    ...base,
+    ...rawShip,
+    shipRole: role,
+    type: role,
+    homeIslandId: homeIsl.id,
+    homeX: hx,
+    homeY: hy,
+    x: typeof rawShip.x === "number" ? rawShip.x : hx,
+    y: typeof rawShip.y === "number" ? rawShip.y : hy,
+    fromX: typeof rawShip.fromX === "number" ? rawShip.fromX : (typeof rawShip.x === "number" ? rawShip.x : hx),
+    fromY: typeof rawShip.fromY === "number" ? rawShip.fromY : (typeof rawShip.y === "number" ? rawShip.y : hy),
+    toX: typeof rawShip.toX === "number" ? rawShip.toX : null,
+    toY: typeof rawShip.toY === "number" ? rawShip.toY : null,
+    missionType: rawShip.missionType || (rawShip.isRecon ? "recon" : null),
+    returning: Boolean(rawShip.returning),
+    reconTarget: rawShip.reconTarget || (rawShip.isRecon ? rawShip.to : null),
+    eventId: rawShip.eventId || null,
+    pendingEventReward: rawShip.pendingEventReward || null,
+    trail: []
+  };
+}
 
 function createDefaultState() {
   const base = typeof createInitialState === "function" ? createInitialState() : null;
@@ -30,6 +87,10 @@ function createDefaultState() {
       ...(prev || {})
     };
   });
+
+  const initialShips = base && Array.isArray(base.ships) && base.ships.length
+    ? base.ships.map(s => normalizeShipRecord(s))
+    : [normalizeShipRecord({})];
 
   return {
     freePeople: 20,
@@ -55,25 +116,8 @@ function createDefaultState() {
     activeTab: "island",
     panelOpen: true,
     islands,
-    ships: [
-      {
-        id: "ship_1",
-        name: "«Заря»",
-        type: "schooner",
-        sailColor: "cream",
-        emblem: "compass",
-        from: "sun_haven",
-        to: null,
-        isRecon: false,
-        reconTarget: null,
-        progress: 0,
-        duration: 5,
-        x: 430,
-        y: 418,
-        trail: []
-      }
-    ],
-    selectedShipId: "ship_1",
+    ships: initialShips,
+    selectedShipId: initialShips[0].id,
     relics: [],
     chests: [],
     seaEvents: [],
@@ -85,7 +129,7 @@ function createDefaultState() {
       fauna: ["dolphin"],
       discoveries: 0
     },
-    lastLog: "Жители каждого острова добывают его ресурс и ловят рыбу у берега: чем больше людей, тем выше добыча."
+    lastLog: "Исследовательский корабль «Заря» готов открывать острова и идти к морским событиям."
   };
 }
 
@@ -108,6 +152,10 @@ function loadState() {
       };
     });
 
+    const shipsList = Array.isArray(parsed.ships) && parsed.ships.length
+      ? parsed.ships.map(s => normalizeShipRecord(s, def.ships[0]))
+      : def.ships;
+
     const merged = {
       ...def,
       ...parsed,
@@ -120,12 +168,16 @@ function loadState() {
       },
       atlas: { ...def.atlas, ...(parsed.atlas || {}) },
       islands: mergedIslands,
-      ships: Array.isArray(parsed.ships) && parsed.ships.length
-        ? parsed.ships.map(s => ({ ...s, trail: [] }))
-        : def.ships,
+      ships: shipsList,
+      selectedShipId: parsed.selectedShipId || shipsList[0].id,
       chests: Array.isArray(parsed.chests) ? parsed.chests : [],
       seaEvents: Array.isArray(parsed.seaEvents)
-        ? parsed.seaEvents.map(ev => ({ ...ev, age: ev.age || 0, ttl: ev.ttl || SEA_EVENT_TTL }))
+        ? parsed.seaEvents.map(ev => ({
+            ...ev,
+            age: ev.age || 0,
+            ttl: ev.ttl || SEA_EVENT_TTL,
+            claimedByShipId: ev.claimedByShipId || null
+          }))
         : [],
       ripples: [],
       particles: []
@@ -168,6 +220,125 @@ function saveState() {
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(slim));
   } catch (_) {}
+}
+
+function getResearchShip() {
+  return state.ships.find(s => (s.shipRole || s.type) === "research") || state.ships[0] || null;
+}
+
+function isShipBusy(ship) {
+  return Boolean(ship && (ship.missionType || ship.to || ship.returning || (ship.toX !== null && ship.toY !== null)));
+}
+
+function startShipLeg(ship, targetX, targetY, {
+  toIslandId = null,
+  missionType = null,
+  returning = false,
+  reconTarget = null,
+  eventId = null
+} = {}) {
+  if (!ship) return;
+  ship.fromX = ship.x;
+  ship.fromY = ship.y;
+  ship.toX = targetX;
+  ship.toY = targetY;
+  ship.to = toIslandId;
+  ship.progress = 0;
+  ship.missionType = missionType;
+  ship.returning = returning;
+  ship.reconTarget = reconTarget;
+  ship.eventId = eventId;
+  ship.trail = [];
+}
+
+function sendResearchShipToIsland(islId) {
+  const isl = ISLAND_DEFS.find(i => i.id === islId);
+  const st = state.islands[islId];
+  const ship = getResearchShip();
+  if (!isl || !st || st.unlocked || !ship) return false;
+  if (isShipBusy(ship)) {
+    if (typeof toast === "function") toast(`🧭 ${ship.name} уже в рейсе — дождитесь возвращения.`, "#e69d24");
+    return false;
+  }
+  if (!spend(isl.unlockCost)) return false;
+
+  const targetX = isl.x;
+  const targetY = isl.y + isl.ry + 8;
+  startShipLeg(ship, targetX, targetY, {
+    toIslandId: isl.id,
+    missionType: "recon",
+    returning: false,
+    reconTarget: isl.id
+  });
+  if (typeof toast === "function") toast(`🧭 ${ship.name} вышел открывать «${isl.name}» и вернётся на базу.`);
+  saveState();
+  if (typeof renderAll === "function") renderAll();
+  return true;
+}
+
+function sendResearchShipToEvent(ev) {
+  const ship = getResearchShip();
+  if (!ev || !ship) return false;
+  if (ev.claimedByShipId && ev.claimedByShipId !== ship.id) {
+    if (typeof toast === "function") toast(`🧭 К событию уже идёт корабль.`, "#e69d24");
+    return false;
+  }
+  if (isShipBusy(ship)) {
+    if (typeof toast === "function") toast(`🧭 ${ship.name} уже занят рейсом — подождите возвращения.`, "#e69d24");
+    return false;
+  }
+
+  ev.claimedByShipId = ship.id;
+  startShipLeg(ship, ev.x, ev.y, {
+    missionType: "event",
+    returning: false,
+    eventId: ev.id
+  });
+  if (typeof toast === "function") toast(`🧭 ${ship.name} направляется к событию «${ev.label}»...`);
+  saveState();
+  if (typeof renderAll === "function") renderAll();
+  return true;
+}
+
+function buildAdditionalShip(role) {
+  const tpl = SHIP_TYPES[role];
+  if (!tpl) return false;
+  if (!spend(tpl.buildCost)) {
+    if (typeof toast === "function") toast(`Не хватает ресурсов для постройки: ${formatResList(tpl.buildCost)}`, "#c43c2d");
+    return false;
+  }
+
+  const homeIsl = ISLAND_DEFS[0];
+  const idx = state.ships.length + 1;
+  const roleCount = state.ships.filter(s => (s.shipRole || s.type) === role).length + 1;
+  const defaultName = role === "research" ? `«Искатель ${roleCount}»` : `«Купец ${roleCount}»`;
+  const offsetAngle = idx * 0.9;
+  const startX = homeIsl.x + Math.cos(offsetAngle) * (homeIsl.rx + 26);
+  const startY = homeIsl.y + Math.sin(offsetAngle) * (homeIsl.ry + 22);
+
+  const newShip = normalizeShipRecord({
+    id: `ship_${Date.now()}_${idx}`,
+    name: defaultName,
+    shipRole: role,
+    type: role,
+    sailColor: role === "trade" ? "lagoon" : "amber",
+    emblem: role === "trade" ? "wave" : "compass",
+    x: startX,
+    y: startY,
+    homeX: startX,
+    homeY: startY,
+    homeIslandId: homeIsl.id,
+    fromX: startX,
+    fromY: startY
+  });
+
+  state.ships.push(newShip);
+  state.selectedShipId = newShip.id;
+  if (typeof spawnBuildParticles === "function") spawnBuildParticles(startX, startY, "#48cae4", 16);
+  if (typeof toast === "function") toast(`⚓ Построен ${tpl.label.toLowerCase()} корабль ${defaultName}!`, "#1f8a7c");
+  saveState();
+  if (typeof renderAll === "function") renderAll();
+  return true;
 }
 
 function hasRelic(id) {
@@ -243,7 +414,6 @@ function getSmokehouseFoodFactor(stObj = state) {
   return Math.max(0.55, 1 - bonus);
 }
 
-// Расчёт добычи и расхода конкретного острова в зависимости от его населения
 function calcIslandProduction(isl, st, stObj = state) {
   if (!st || !st.unlocked || !st.colonized || (st.population || 0) <= 0) {
     return {
@@ -263,7 +433,6 @@ function calcIslandProduction(isl, st, stObj = state) {
   const foodFactor = getSmokehouseFoodFactor(stObj);
   const spec = SPECIALTY_PROCESSOR[isl.specialty];
 
-  // 1. Профильный ресурс острова: добывается пропорционально числу жителей
   const perCapitaSpec = isl.specialty === "pearl" ? 0.08 : 0.13;
   const specBoost = (isl.specialty === "pearl" || isl.specialty === "fish") ? depthPrismMult : 1.0;
   const rawSpecialty = pop * perCapitaSpec * extMult * specBoost * wMult * relicMult;
@@ -276,9 +445,6 @@ function calcIslandProduction(isl, st, stObj = state) {
 
   const specialtyNet = rawSpecialty - procConsumption;
 
-  // 2. Рыболовство населением: каждый житель ловит рыбу у берега;
-  // на рыбных островах (specialty === "fish") рыболовство идёт в профиле острова,
-  // а на остальных островах жители дополнительно ведут прибрежный лов рыбы
   let fishCaught = 0;
   if (isl.specialty === "fish") {
     fishCaught = specialtyNet;
@@ -286,11 +452,9 @@ function calcIslandProduction(isl, st, stObj = state) {
     fishCaught = pop * 0.068 * (1 + ((st.extractionLv || 1) - 1) * 0.18) * depthPrismMult * wMult * relicMult;
   }
 
-  // 3. Потребление рыбы жителями острова
   const fishConsumed = pop * 0.052 * foodFactor;
   const fishNet = fishCaught - fishConsumed;
 
-  // 4. Налоги в золоте с жителей
   const procTaxBonus = (isl.specialty === "stone" || isl.specialty === "pearl") ? procLv * 0.04 : 0;
   const goldPerSec = pop * (0.09 + procTaxBonus);
 
@@ -303,8 +467,6 @@ function calcIslandProduction(isl, st, stObj = state) {
   };
 }
 
-// Индикатор снабжения острова едой (0..100%):
-// зависит от собственного улова/потребления острова, общего склада рыбы и баланса архипелага
 function getIslandFoodSupply(islId) {
   const isl = ISLAND_DEFS.find(i => i.id === islId);
   const st = state.islands[islId];
@@ -317,14 +479,10 @@ function getIslandFoodSupply(islId) {
   const netFishRate = rates.fish || 0;
   const prod = calcIslandProduction(isl, st);
 
-  // Доля от общего запаса рыбы на жителя
   const stockScore = Math.min(58, Math.round((fishPerPerson / 4.2) * 58));
-
-  // Вклад собственного рыболовства острова
   const localRatio = prod.fishConsumed > 0 ? prod.fishCaught / prod.fishConsumed : 1;
   const localScore = Math.min(26, Math.max(4, Math.round(localRatio * 18)));
 
-  // Общий баланс рыбы по архипелагу
   let balanceScore = 10;
   if (netFishRate >= 0.04) balanceScore = 16;
   else if (netFishRate < -0.15) balanceScore = 2;
@@ -482,7 +640,6 @@ function calcRates() {
   return calcRatesForState(state);
 }
 
-// Естественный рост населения при хорошем снабжении рыбой (>= 65%)
 function growColoniesPopulation(dt) {
   ISLAND_DEFS.forEach(isl => {
     const st = state.islands[isl.id];
