@@ -1,4 +1,4 @@
-// Отрисовка 2.5D-сцены архипелага на Canvas, рябь от дождя, камера и метки островов
+// Отрисовка 2.5D-сцены архипелага на Canvas, портов, ряби от дождя, камеры и меток островов
 
 const canvas = document.getElementById("sea-canvas");
 const ctx = canvas.getContext("2d");
@@ -117,6 +117,35 @@ function drawSoftShadowEllipse(cx, cy, rx, ry, alpha = 0.28) {
   ctx.ellipse(cx + 5, cy + 6, rx, ry, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+}
+
+function drawSeaPortPier25D(x, y, isl, t) {
+  const pierX = x + isl.rx * 0.18;
+  const pierY = y + isl.ry * 0.68;
+
+  drawSoftShadowEllipse(pierX + 4, pierY + 6, 16, 6, 0.25);
+
+  ctx.fillStyle = "#5c3415";
+  ctx.strokeStyle = "#2d1607";
+  ctx.lineWidth = 1.5;
+  [-10, 0, 10].forEach(dx => {
+    ctx.fillRect(pierX + dx - 1.5, pierY + 2, 3, 7);
+    ctx.strokeRect(pierX + dx - 1.5, pierY + 2, 3, 7);
+  });
+
+  ctx.fillStyle = "#c98a4b";
+  ctx.beginPath();
+  ctx.roundRect(pierX - 13, pierY - 3, 26, 7, 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#48cae4";
+  ctx.beginPath();
+  ctx.arc(pierX + 8, pierY - 7, 3.5 + Math.sin(t * 4) * 0.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  drawBadgeTag(pierX, pierY - 15, "⚓ Порт", "#48cae4");
 }
 
 function drawCozyHouse25D(x, y, roofMain, roofDark, nightGlow = false) {
@@ -256,6 +285,10 @@ function drawIslandStructures25D(isl, st, t) {
   ctx.stroke();
   ctx.restore();
 
+  if (st.hasPort) {
+    items.push({ y: y + isl.ry * 0.68, draw: () => drawSeaPortPier25D(x, y, isl, t) });
+  }
+
   if (st.colonized && (st.population || 0) > 0) {
     items.push({ y: y - 10, draw: () => drawCozyHouse25D(x - 18, y - 10, isl.roof, isl.roofDark, nightGlow) });
     if (isl.landmark === "cozy_farm" || (st.processorLv || 0) > 0) {
@@ -386,7 +419,6 @@ function drawShips25D(t) {
     const role = ship.shipRole || ship.type || "research";
     const isTrade = role === "trade";
 
-    // Пунктир маршрута текущего рейса
     if (ship.toX !== null && ship.toY !== null) {
       ctx.save();
       ctx.strokeStyle = ship.returning ? "rgba(134, 239, 172, 0.55)" : "rgba(255, 224, 120, 0.65)";
@@ -438,7 +470,6 @@ function drawShips25D(t) {
     ctx.fill();
     ctx.stroke();
 
-    // Трюм / груз у торгового судна
     if (isTrade) {
       ctx.fillStyle = "#ffd166";
       ctx.fillRect(sx - 7, sy - 2, 5, 4);
@@ -465,7 +496,6 @@ function drawShips25D(t) {
     ctx.fillStyle = "#2e1707";
     ctx.fillText(isTrade ? "⛵" : embObj.symbol, sx + 4, sy - 6);
 
-    // Подпись роли/статуса над кораблём
     let statusTag = isTrade ? "⛵ Торг" : "🧭 Разведка";
     if (ship.returning) statusTag = "↩️ Домой";
     else if (ship.missionType === "event") statusTag = "🌊 К событию";
@@ -606,7 +636,7 @@ function syncIslandLabels() {
     let wx = isl.x;
     let wy = isl.y + isl.ry + 22;
     let mainText = `${RES_META[isl.specialty]?.icon || ""} ${isl.name}`;
-    let subText = "Нет жителей — добыча 0";
+    let subText = st.hasPort ? "⚓ Порт · Нет жителей" : "Нет жителей — добыча 0";
     let supplyHtml = "";
 
     if (!st.unlocked) {
@@ -619,10 +649,11 @@ function syncIslandLabels() {
       const col = getFoodSupplyColor(supply);
       const prod = calcIslandProduction(isl, st);
       const specIcon = RES_META[isl.specialty]?.icon || "";
+      const portMark = st.hasPort ? " · ⚓" : "";
       const specRateStr = isl.specialty === "fish"
         ? `🐟 +${prod.fishCaught.toFixed(2)}/с`
         : `${specIcon} +${prod.specialtyNet.toFixed(2)}/с · 🐟 +${prod.fishCaught.toFixed(2)}/с`;
-      subText = `👥 ${st.population} · ${specRateStr}`;
+      subText = `👥 ${st.population}${portMark} · ${specRateStr}`;
       supplyHtml = `
         <div class="food-bar-wrap" title="Снабжение едой (рыбой): ${supply}%">
           <div class="food-bar-fill" style="width:${supply}%;background:${col}"></div>
